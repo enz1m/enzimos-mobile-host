@@ -90,6 +90,11 @@ pub struct CallLogEntry {
     /// Android's number presentation: 1 allowed, 2 withheld, 3 unknown, 4 payphone
     #[serde(default = "presentation_allowed")]
     pub presentation: i32,
+    /// An Android app's call (WhatsApp…): the app's name and package (EnzCallLog), "" otherwise
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub app: String,
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub app_package: String,
 }
 
 pub(crate) fn presentation_allowed() -> i32 {

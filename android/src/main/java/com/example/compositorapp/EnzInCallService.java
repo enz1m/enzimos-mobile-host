@@ -89,6 +89,7 @@ public class EnzInCallService extends InCallService {
     public void onCallRemoved(Call call) {
         super.onCallRemoved(call);
         call.unregisterCallback(mCallCallback);
+        logAppCall(call);
         Call fg = foreground();
         sCurrentCall = fg;
         if (fg != null) {
@@ -535,6 +536,45 @@ public class EnzInCallService extends InCallService {
         return new String[] {pkg, label};
     }
 
+    /**
+     * An app's own (self-managed) call in the call history, unless the app has Telecom log it
+     * (PhoneAccount.EXTRA_LOG_SELF_MANAGED_CALLS): missed, declined, incoming or outgoing
+     */
+    private void logAppCall(Call call) {
+        try {
+            String[] app = appOf(this, call);
+            Call.Details d = call.getDetails();
+            if (app == null || d == null || d.getAccountHandle() == null) return;
+            try {
+                android.telecom.PhoneAccount acc = getSystemService(TelecomManager.class).getPhoneAccount(d.getAccountHandle());
+                if (acc != null && acc.getExtras() != null
+                        && acc.getExtras().getBoolean(android.telecom.PhoneAccount.EXTRA_LOG_SELF_MANAGED_CALLS, false)) {
+                    return;
+                }
+            } catch (Exception ignored) {}
+            boolean incoming = d.getCallDirection() == Call.Details.DIRECTION_INCOMING;
+            long connected = d.getConnectTimeMillis();
+            int cause = d.getDisconnectCause() != null ? d.getDisconnectCause().getCode() : android.telecom.DisconnectCause.UNKNOWN;
+            int type;
+            long secs = 0;
+            if (incoming && connected <= 0) {
+                type = cause == android.telecom.DisconnectCause.REJECTED ? android.provider.CallLog.Calls.REJECTED_TYPE
+                        : android.provider.CallLog.Calls.MISSED_TYPE;
+            } else {
+                type = incoming ? android.provider.CallLog.Calls.INCOMING_TYPE : android.provider.CallLog.Calls.OUTGOING_TYPE;
+                if (connected > 0) secs = (System.currentTimeMillis() - connected) / 1000;
+            }
+            String number = d.getHandle() != null && d.getHandle().getSchemeSpecificPart() != null
+                    ? d.getHandle().getSchemeSpecificPart() : "";
+            String name = d.getCallerDisplayName() != null ? d.getCallerDisplayName() : "";
+            long date = d.getCreationTimeMillis() > 0 ? d.getCreationTimeMillis() : System.currentTimeMillis();
+            EnzCallLog.add(this, d.getAccountHandle().getComponentName().flattenToString(),
+                    d.getAccountHandle().getId(), number, name, type, date, secs);
+        } catch (Exception e) {
+            Log.w(TAG, "log app call: " + e);
+        }
+    }
+
     /** `pkg` has a call through Telecom (its call notification only doubles what the call screen shows) */
     static boolean hasAppCall(String pkg) {
         EnzInCallService s = sService;
@@ -582,6 +622,11 @@ public class EnzInCallService extends InCallService {
 
     public static void setCallMuted(boolean muted) {
         EnzInCallService svc = sService;
+        if (sCurrentCall == null) {
+            // an app's notification call: Android's microphone mute
+            EnzAppCalls.setMuted(muted);
+            return;
+        }
         if (svc != null) {
             svc.setMuted(muted);
         }
@@ -589,6 +634,11 @@ public class EnzInCallService extends InCallService {
 
     public static void setCallSpeaker(boolean speaker) {
         EnzInCallService svc = sService;
+        if (sCurrentCall == null) {
+            // an app's notification call: the call audio's route
+            EnzAppCalls.setSpeaker(speaker);
+            return;
+        }
         if (svc != null) {
             // Off the speaker: back to a Bluetooth / wired headset when there is one, not the earpiece
             int route = CallAudioState.ROUTE_WIRED_OR_EARPIECE;

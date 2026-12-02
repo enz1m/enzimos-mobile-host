@@ -175,6 +175,15 @@ public class EnzNotificationListener extends NotificationListenerService {
     static org.json.JSONObject openKey(android.content.Context c, String key, int displayId) throws Exception {
         EnzNotificationListener inst = sInstance;
         if (inst == null || key == null || key.isEmpty()) return EnzServices.fail("notification listener not running");
+        // the app already open on Android's own display (its ringing screen…): into the frame
+        String[] keyParts = key.split("\\|");
+        if (displayId >= 0 && keyParts.length > 1) EnzApps.pullTasks(keyParts[1], displayId);
+        // an app's Answer that opens its call screen (EnzAppCalls) goes there instead of the tap
+        if (displayId >= 0 && EnzAppCalls.openPendingAnswer(key, displayId)) {
+            org.json.JSONObject o = EnzServices.ok();
+            o.put("package", key.split("\\|").length > 1 ? key.split("\\|")[1] : "");
+            return o;
+        }
         android.service.notification.StatusBarNotification sbn = null;
         try {
             android.service.notification.StatusBarNotification[] a = inst.getActiveNotifications(new String[]{key});

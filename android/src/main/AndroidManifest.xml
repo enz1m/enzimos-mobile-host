@@ -45,6 +45,10 @@
     <uses-permission android:name="android.permission.WRITE_CONTACTS" />
     <uses-permission android:name="android.permission.CAMERA" />
     <uses-permission android:name="android.permission.READ_CALL_LOG" />
+    <!-- Android apps' calls (WhatsApp…) in the call history (EnzCallLog) -->
+    <uses-permission android:name="android.permission.WRITE_CALL_LOG" />
+    <!-- mute / speaker for apps' notification calls (EnzAppCalls) -->
+    <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" />
     <uses-permission android:name="android.permission.READ_SMS" />
     <uses-permission android:name="android.permission.SEND_SMS" />
     <uses-permission android:name="android.permission.RECEIVE_SMS" />

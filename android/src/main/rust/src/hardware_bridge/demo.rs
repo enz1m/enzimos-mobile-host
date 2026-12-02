@@ -120,6 +120,8 @@ pub(crate) fn call_log() -> Vec<CallLogEntry> {
             date: now.saturating_sub(c.ago_min * 60_000).to_string(),
             duration: c.duration_s.to_string(),
             presentation: 1,
+            app: String::new(),
+            app_package: String::new(),
         })
         .collect()
 }

@@ -221,6 +221,33 @@ final class EnzApps {
     }
 
     /** {stdout, stderr} of a root command (the caller built it from checked parts) */
+    /**
+     * `pkg`'s tasks on Android's own display (where an app's full-screen intent or its own activity
+     * start puts them) moved to `display`, the shell's frame: launching onto a display
+     * doesn't move a task that already exists elsewhere. True when one was moved.
+     */
+    static boolean pullTasks(String pkg, int display) {
+        if (display < 0 || !validPackage(pkg)) return false;
+        String list = root("am stack list", 8)[0];
+        boolean moved = false;
+        int rootTask = -1, rootDisplay = -1;
+        for (String l : list.split("\n")) {
+            java.util.regex.Matcher m = java.util.regex.Pattern.compile("^RootTask id=(\\d+) .*displayId=(\\d+)").matcher(l);
+            if (m.find()) {
+                rootTask = Integer.parseInt(m.group(1));
+                rootDisplay = Integer.parseInt(m.group(2));
+                continue;
+            }
+            if (rootTask >= 0 && rootDisplay == 0 && display != 0 && l.trim().matches("taskId=\\d+: " + java.util.regex.Pattern.quote(pkg) + "/.*")) {
+                root("am display move-stack " + rootTask + " " + display, 8);
+                Log.i("EnzApps", "moved " + pkg + "'s task to display " + display);
+                moved = true;
+                rootTask = -1;
+            }
+        }
+        return moved;
+    }
+
     static String[] root(String cmd, int timeoutSec) {
         String su = "su";
         for (String cand : new String[]{"/system/bin/su", "/debug_ramdisk/su", "/sbin/su"}) {

@@ -138,7 +138,9 @@ public final class EnzServices {
                     out = EnzMms.handle(c, what, r);
                     break;
                 case "calls":
-                    out = EnzInCallService.handle(what, r);
+                    out = "app_callback".equals(what)
+                            ? EnzCallLog.callback(c, r.optString("package"), r.optString("number"), r.optString("name"))
+                            : EnzInCallService.handle(what, r);
                     break;
                 case "mic":
                     out = EnzMic.handle(c, what, r);

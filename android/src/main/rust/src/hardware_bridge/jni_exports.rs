@@ -73,9 +73,14 @@ pub extern "C" fn Java_com_example_compositorapp_CompositorActivity_onShellGestu
         // EnzOpen: what another Android app opened (a web or mail link, a file), the Clock's alarms
         // or timer (the shell checks links and paths again before opening anything)
         || g.strip_prefix("open_clock:").is_some_and(|t| matches!(t, "alarms" | "timer"))
-        // EnzAppCalls: an answered app call's own screen ("component notification-key")
+        // EnzAppCalls: an answered app call's own screen ("component notification-key why", why
+        // "answer" when the call is answered only there, else "show")
         || g.strip_prefix("open_app_call:").is_some_and(|r| {
-            r.len() <= 600 && !r.chars().any(char::is_control) && r.split(' ').count() == 2
+            let parts: Vec<&str> = r.split(' ').collect();
+            r.len() <= 600
+                && !r.chars().any(char::is_control)
+                && parts.len() == 3
+                && matches!(parts[2], "answer" | "show")
         })
         || g.strip_prefix("open_uri:").is_some_and(|u| {
             let l = u.to_ascii_lowercase();

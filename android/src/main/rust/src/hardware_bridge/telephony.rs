@@ -256,6 +256,8 @@ pub(crate) fn query_call_log() -> Vec<CallLogEntry> {
                 date,
                 duration,
                 presentation,
+                app: String::new(),
+                app_package: String::new(),
             })
         })
         .collect()

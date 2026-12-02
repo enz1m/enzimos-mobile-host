@@ -129,7 +129,19 @@ final class EnzLinks {
     }
 
     private static JSONObject open(Context c, String uri, String pkg, int display) throws Exception {
-        Intent i = viewIntent(uri);
+        Intent i;
+        if (uri.startsWith("enzui-contact-call:") && uri.substring(19).matches("[0-9]{1,18}")) {
+            // a contact's call entry of the app (EnzCallLog.callback: calling back in WhatsApp…)
+            i = EnzCallLog.entryIntent(c, Long.parseLong(uri.substring(19)));
+            if (i == null) return EnzServices.fail("no such contact entry");
+            i.setPackage(pkg);
+            i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+            ActivityOptions o = ActivityOptions.makeBasic();
+            if (display >= 0) o.setLaunchDisplayId(display);
+            c.startActivity(i, o.toBundle());
+            return EnzServices.ok();
+        }
+        i = viewIntent(uri);
         if (i == null) return EnzServices.fail("not a link for an app");
         if (!EnzApps.validPackage(pkg) || pkg.equals(c.getPackageName())) return EnzServices.fail("not an app");
         if (i.getPackage() != null && !i.getPackage().equals(pkg)) return EnzServices.fail("the link names another app");

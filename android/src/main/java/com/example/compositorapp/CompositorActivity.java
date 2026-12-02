@@ -298,6 +298,12 @@ public class CompositorActivity extends NativeActivity {
                     o.put("presentation", c.getInt(5));
                     o.put("date", String.valueOf(c.getLong(3)));
                     o.put("duration", String.valueOf(c.getLong(4)));
+                    // an Android app's call (WhatsApp…): which app (EnzCallLog)
+                    String app = EnzCallLog.appOfAccount(act, c.getString(6));
+                    if (app != null) {
+                        o.put("app_package", app);
+                        o.put("app", EnzCallLog.label(act, app));
+                    }
                 } else {
                     String addr = c.getString(0);
                     if (addr == null) continue;
@@ -323,7 +329,8 @@ public class CompositorActivity extends NativeActivity {
 
     public static String queryCallLogJson() {
         return queryJson("content://call_log/calls",
-                new String[]{"number", "name", "type", "date", "duration", "presentation"}, "date DESC", 100, "calls");
+                new String[]{"number", "name", "type", "date", "duration", "presentation", "subscription_component_name"},
+                "date DESC", 100, "calls");
     }
 
     public static String querySmsJson() {

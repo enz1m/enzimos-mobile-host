@@ -95,7 +95,7 @@ cmd role add-role-holder android.app.role.DIALER com.example.compositorapp || tr
 for perm in READ_CONTACTS READ_CALL_LOG READ_SMS SEND_SMS RECEIVE_SMS RECEIVE_MMS RECEIVE_WAP_PUSH \
             READ_PHONE_STATE READ_PHONE_NUMBERS CALL_PHONE POST_NOTIFICATIONS BLUETOOTH_CONNECT \
             WRITE_CONTACTS CAMERA ACCESS_FINE_LOCATION ACCESS_COARSE_LOCATION ACTIVITY_RECOGNITION RECORD_AUDIO \
-            READ_MEDIA_IMAGES READ_MEDIA_VIDEO READ_MEDIA_AUDIO; do
+            READ_MEDIA_IMAGES READ_MEDIA_VIDEO READ_MEDIA_AUDIO WRITE_CALL_LOG; do
     pm grant com.example.compositorapp "android.permission.$perm" 2>/dev/null || true
 done
 # Settings → SIMs: mobile data used this month (usage stats access)
