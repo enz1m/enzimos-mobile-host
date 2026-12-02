@@ -37,7 +37,23 @@ pub(super) fn auto_launch_phone_shell() {
         .spawn(|| {
             // Brief delay so InitWindow sets the real screen size before shell connects
             std::thread::sleep(Duration::from_millis(800));
-            let script = r#"
+            let script = LAUNCH_SCRIPT;
+            // (vfork spawn, not `Command`: a fork at the compositor's start, with its threads coming
+            // up, could hang before exec, and the phone would come up without its shell)
+            match crate::su::output(script) {
+                Some(_) => log::info!("Auto-launch phone-shell: supervisor started"),
+                None => {
+                    log::warn!("Failed to auto-launch phone-shell");
+                    // (no root: nothing else can write the boot log; Android's log has it)
+                }
+            }
+        })
+        .ok();
+}
+
+/// The root script that starts phone-shell under its supervisor (the supervisor itself is a
+/// single-quoted `sh -c '…'` inside it)
+const LAUNCH_SCRIPT: &str = r#"
 mnt=/data/local/tmp/chrootarch
 # one launch at a time: two at once (the activity started twice together, as when SystemUI
 # restarts) would each stop the old supervisor and start their own, and two shells would run side
@@ -132,6 +148,8 @@ while true; do
   # the Vulkan driver the installer picked for this GPU (installer/gpu/select-driver.sh), else Turnip
   gpu=$(grep -E "^[A-Z_][A-Z0-9_]*=[^ ]*$" $mnt/opt/enzui/gpu.env 2>/dev/null | tr "\n" " ")
   [ -n "$gpu" ] || gpu="VK_ICD_FILENAMES=/opt/turnip/usr/share/vulkan/icd.d/freedreno_icd.aarch64.json WGPU_BACKEND=vulkan MESA_VK_WSI_DEBUG=sw"
+  # Venus (the Vulkan driver of Android itself, installer/gpu/venus-server.sh): its server first
+  case " $gpu " in *" ENZ_GPU_DRIVER=venus "*) R=$mnt sh $mnt/opt/venus-server/venus-server.sh start >>$log 2>&1;; esac
   /system/bin/chroot $mnt /usr/bin/env -i \
     HOME=/root USER=root \
     PATH=/usr/local/sbin:/usr/local/bin:/usr/bin \
@@ -146,15 +164,16 @@ done
 ' >/dev/null 2>&1 </dev/null &
 echo "$(date '+%T') shell launch: supervisor started" >> /data/local/tmp/enzui-boot.log
 "#;
-            // (vfork spawn, not `Command`: a fork at the compositor's start, with its threads coming
-            // up, could hang before exec, and the phone would come up without its shell)
-            match crate::su::output(script) {
-                Some(_) => log::info!("Auto-launch phone-shell: supervisor started"),
-                None => {
-                    log::warn!("Failed to auto-launch phone-shell");
-                    // (no root: nothing else can write the boot log; Android's log has it)
-                }
-            }
-        })
-        .ok();
+
+#[cfg(test)]
+mod tests {
+    /// The supervisor is the script between `nohup sh -c '` and the next `'`: a quote inside it
+    /// (an apostrophe in a comment) ends it early and no shell starts
+    #[test]
+    fn supervisor_script_has_no_single_quote() {
+        let s = super::LAUNCH_SCRIPT;
+        let start = s.find("nohup sh -c '").expect("supervisor") + "nohup sh -c '".len();
+        let end = start + s[start..].find('\'').expect("end of the supervisor");
+        assert!(s[end..].starts_with("' >/dev/null"), "the supervisor ends early: {}", &s[end - 80..end + 1]);
+    }
 }
