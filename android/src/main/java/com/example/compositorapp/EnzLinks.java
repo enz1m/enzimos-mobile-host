@@ -133,6 +133,12 @@ final class EnzLinks {
         if (i == null) return EnzServices.fail("not a link for an app");
         if (!EnzApps.validPackage(pkg) || pkg.equals(c.getPackageName())) return EnzServices.fail("not an app");
         if (i.getPackage() != null && !i.getPackage().equals(pkg)) return EnzServices.fail("the link names another app");
+        if (i.getData() == null) {
+            // (an intent: link naming only the app: the app as its launcher entry starts it)
+            Intent launch = c.getPackageManager().getLaunchIntentForPackage(pkg);
+            if (launch == null) return EnzServices.fail("the app has no start screen");
+            i = launch;
+        }
         i.setPackage(pkg);
         i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
         ActivityOptions opts = ActivityOptions.makeBasic();
