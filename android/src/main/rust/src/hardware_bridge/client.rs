@@ -697,6 +697,11 @@ pub(crate) fn handle_client(
                             st.call_can_merge = false;
                             st.call_held = false;
                             st.call_bluetooth = false;
+                            st.call_app.clear();
+                            st.call_app_package.clear();
+                            st.call_app_component.clear();
+                            st.call_kind.clear();
+                            st.call_notif_key.clear();
                             st.call_connected_ms = 0;
                             st.call_muted = false;
                             st.call_speaker = false;

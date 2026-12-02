@@ -257,6 +257,19 @@ pub struct HardwareState {
     pub call_can_merge: bool,
     #[serde(default)]
     pub call_bluetooth: bool,
+    /// An Android app's call (not the phone's): the app's name and package, its launcher
+    /// component (its frame), how it rings ("telecom_app": through Telecom, self-managed;
+    /// "notification": a call notification only) and that notification's key
+    #[serde(default)]
+    pub call_app: String,
+    #[serde(default)]
+    pub call_app_package: String,
+    #[serde(default)]
+    pub call_app_component: String,
+    #[serde(default)]
+    pub call_kind: String,
+    #[serde(default)]
+    pub call_notif_key: String,
     /// The other call (held, or waiting): its name / number and state ("" = none)
     #[serde(default)]
     pub call_other: String,
@@ -342,6 +355,11 @@ impl Default for HardwareState {
             call_can_hold: false,
             call_can_merge: false,
             call_bluetooth: false,
+            call_app: String::new(),
+            call_app_package: String::new(),
+            call_app_component: String::new(),
+            call_kind: String::new(),
+            call_notif_key: String::new(),
             call_other: String::new(),
             call_other_state: String::new(),
             call_connected_ms: 0,

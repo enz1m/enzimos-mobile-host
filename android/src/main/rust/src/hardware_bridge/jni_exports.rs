@@ -73,6 +73,10 @@ pub extern "C" fn Java_com_example_compositorapp_CompositorActivity_onShellGestu
         // EnzOpen: what another Android app opened (a web or mail link, a file), the Clock's alarms
         // or timer (the shell checks links and paths again before opening anything)
         || g.strip_prefix("open_clock:").is_some_and(|t| matches!(t, "alarms" | "timer"))
+        // EnzAppCalls: an answered app call's own screen ("component notification-key")
+        || g.strip_prefix("open_app_call:").is_some_and(|r| {
+            r.len() <= 600 && !r.chars().any(char::is_control) && r.split(' ').count() == 2
+        })
         || g.strip_prefix("open_uri:").is_some_and(|u| {
             let l = u.to_ascii_lowercase();
             u.len() <= 8192
@@ -272,6 +276,11 @@ pub extern "C" fn Java_com_example_compositorapp_CompositorActivity_onCallStateC
             st.call_label = s("label");
             st.call_sim = s("sim");
             st.call_connected_ms = extras["connected_ms"].as_i64().unwrap_or(0);
+            st.call_app = s("app");
+            st.call_app_package = s("app_package");
+            st.call_kind = s("kind");
+            st.call_app_component = extras["app_component"].as_str().unwrap_or("").chars().take(300).collect();
+            st.call_notif_key = extras["notif_key"].as_str().unwrap_or("").chars().take(300).collect();
             broadcast_state(&st, clients);
         }
     }

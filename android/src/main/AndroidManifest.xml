@@ -9,6 +9,9 @@
     </queries>
 
     <uses-permission android:name="android.permission.WRITE_SETTINGS" />
+    <!-- Android apps' own calls (WhatsApp, Signal…) on the call screen: Telecom shows self-managed
+         calls only to an InCallService holding this (an app-op, allowed by the module) -->
+    <uses-permission android:name="android.permission.MANAGE_ONGOING_CALLS" />
     <!-- what Android apps open from the shared folders: found by its path there (EnzOpen) -->
     <uses-permission android:name="android.permission.READ_MEDIA_IMAGES" />
     <uses-permission android:name="android.permission.READ_MEDIA_VIDEO" />
@@ -262,6 +265,11 @@
             android:permission="android.permission.BIND_INCALL_SERVICE">
             <meta-data
                 android:name="android.telecom.IN_CALL_SERVICE_UI"
+                android:value="true" />
+            <!-- calls apps place through Telecom themselves (WhatsApp, Signal, Telegram…: "self-managed")
+                 come here too, onto the shell's call screen -->
+            <meta-data
+                android:name="android.telecom.INCLUDE_SELF_MANAGED_CALLS"
                 android:value="true" />
             <intent-filter>
                 <action android:name="android.telecom.InCallService" />

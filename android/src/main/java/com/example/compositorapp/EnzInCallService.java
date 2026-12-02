@@ -2,6 +2,7 @@ package com.example.compositorapp;
 
 import android.content.Context;
 import android.content.Intent;
+import android.content.pm.PackageManager;
 import android.database.Cursor;
 import android.net.Uri;
 import android.os.Build;
@@ -98,7 +99,9 @@ public class EnzInCallService extends InCallService {
             releaseProximityLock();
             releaseRingWakeLock();
             synchronized (sNames) { sNames.clear(); }
-            CompositorActivity.notifyCallState("idle", "", "", false, false, "{}");
+            // (an app's notification call, if one goes on, has the call screen; else nothing)
+            if (EnzAppCalls.hasCall()) EnzAppCalls.publish();
+            else CompositorActivity.notifyCallState("idle", "", "", false, false, "{}");
             emitCalls();
         }
         Log.i(TAG, "onCallRemoved");
@@ -236,7 +239,19 @@ public class EnzInCallService extends InCallService {
             String num = d != null && d.getHandle() != null && d.getHandle().getSchemeSpecificPart() != null
                     ? d.getHandle().getSchemeSpecificPart() : "";
             o.put("label", lookup(num)[1]);
-            o.put("sim", simLabel(call));
+            String[] app = appOf(this, call);
+            if (app != null) {
+                // an app's own call (Telecom, self-managed): no SIM, the app's name instead
+                o.put("app", app[1]);
+                o.put("app_package", app[0]);
+                Intent launch = getPackageManager().getLaunchIntentForPackage(app[0]);
+                o.put("app_component", launch != null && launch.getComponent() != null
+                        ? launch.getComponent().flattenToShortString() : "");
+                o.put("kind", "telecom_app");
+                o.put("sim", "");
+            } else {
+                o.put("sim", simLabel(call));
+            }
             long t = d != null ? d.getConnectTimeMillis() : 0;
             o.put("connected_ms", t > 0 ? t : 0);
             o.put("can_hold", d != null && (d.can(Call.Details.CAPABILITY_HOLD)
@@ -499,8 +514,44 @@ public class EnzInCallService extends InCallService {
 
     // ---- Static controls invoked from hardware_bridge.rs via JNI ----
 
+    /** A Telecom call is on the call screen */
+    static boolean hasCall() {
+        return sCurrentCall != null;
+    }
+
+    /**
+     * The app a call belongs to when the app placed it through Telecom itself (self-managed:
+     * WhatsApp, Signal, Telegram…): {package, label}; null for phone calls
+     */
+    static String[] appOf(Context ctx, Call call) {
+        Call.Details d = call != null ? call.getDetails() : null;
+        if (d == null || !d.hasProperty(Call.Details.PROPERTY_SELF_MANAGED) || d.getAccountHandle() == null) return null;
+        String pkg = d.getAccountHandle().getComponentName().getPackageName();
+        String label = pkg;
+        try {
+            PackageManager pm = ctx.getPackageManager();
+            label = pm.getApplicationLabel(pm.getApplicationInfo(pkg, 0)).toString();
+        } catch (Exception ignored) {}
+        return new String[] {pkg, label};
+    }
+
+    /** `pkg` has a call through Telecom (its call notification only doubles what the call screen shows) */
+    static boolean hasAppCall(String pkg) {
+        EnzInCallService s = sService;
+        if (s == null) return false;
+        for (Call c : s.getCalls()) {
+            String[] app = appOf(s, c);
+            if (app != null && app[0].equals(pkg)) return true;
+        }
+        return false;
+    }
+
     public static void answerActiveCall() {
         Call c = sCurrentCall;
+        if (c == null) {
+            EnzAppCalls.answer();
+            return;
+        }
         if (c != null) {
             c.answer(VideoProfile.STATE_AUDIO_ONLY);
         }
@@ -508,9 +559,17 @@ public class EnzInCallService extends InCallService {
 
     public static void rejectOrHangupCall() {
         Call c = sCurrentCall;
+        if (c == null) {
+            EnzAppCalls.hangUp();
+            return;
+        }
         if (c != null) {
             if (c.getState() == Call.STATE_RINGING) {
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                Call.Details d = c.getDetails();
+                boolean appCall = d != null && d.hasProperty(Call.Details.PROPERTY_SELF_MANAGED);
+                // (an app's own call: the plain reject, which every ConnectionService answers;
+                // one with a reason only reaches apps that implement onReject(int))
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R && !appCall) {
                     c.reject(Call.REJECT_REASON_DECLINED);
                 } else {
                     c.reject(false, null);

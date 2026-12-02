@@ -101,6 +101,8 @@ done
 # Settings → SIMs: mobile data used this month (usage stats access)
 appops set com.example.compositorapp GET_USAGE_STATS allow 2>/dev/null || true
 appops set com.example.compositorapp SCHEDULE_EXACT_ALARM allow 2>/dev/null || true
+# Android apps' own calls (WhatsApp, Signal…) on the shell's call screen (EnzInCallService)
+appops set com.example.compositorapp MANAGE_ONGOING_CALLS allow 2>/dev/null || true
 # enzUI is the default SMS app (EnzSms stores incoming texts, the shell's Messages app is the UI;
 # without a default SMS app incoming texts are dropped). Taken over from nobody or the stock
 # Messaging app; another SMS app the user picked is left alone. uninstall.sh gives it back.

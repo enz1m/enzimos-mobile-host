@@ -31,6 +31,11 @@ public class EnzNotificationListener extends NotificationListenerService {
         super.onListenerConnected();
         sInstance = this;
         Log.i(TAG, "NotificationListener connected (0%-polling live mode)");
+        // a call already ringing / going on in an app (the shell restarted meanwhile)
+        try {
+            StatusBarNotification[] active = getActiveNotifications();
+            if (active != null) for (StatusBarNotification sbn : active) EnzAppCalls.posted(this, sbn);
+        } catch (Exception ignored) {}
         pushAll();
     }
 
@@ -44,11 +49,13 @@ public class EnzNotificationListener extends NotificationListenerService {
 
     @Override
     public void onNotificationPosted(StatusBarNotification sbn) {
+        EnzAppCalls.posted(this, sbn);
         pushAll();
     }
 
     @Override
     public void onNotificationRemoved(StatusBarNotification sbn) {
+        EnzAppCalls.removed(this, sbn);
         pushAll();
     }
 
@@ -85,6 +92,8 @@ public class EnzNotificationListener extends NotificationListenerService {
                     Notification n = sbn.getNotification();
                     if (n == null || n.extras == null) continue;
                     if (replacedByEnzui(sbn.getPackageName(), roles)) continue;
+                    // an app's incoming call: the call screen shows it
+                    if (EnzAppCalls.onCallScreen(this, sbn)) continue;
                     Bundle ex = n.extras;
                     CharSequence titleCs = ex.getCharSequence(Notification.EXTRA_TITLE);
                     CharSequence textCs = ex.getCharSequence(Notification.EXTRA_TEXT);
