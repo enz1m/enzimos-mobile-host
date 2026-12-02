@@ -108,10 +108,19 @@ if [ -z "$SMS_HOLDER" ] || [ "$SMS_HOLDER" = "com.android.messaging" ]; then
     cmd role add-role-holder android.app.role.SMS com.example.compositorapp 2>/dev/null || true
 fi
 
-# Disable stock LineageOS Launcher & redundant UI apps (100% reversible in uninstall.sh)
-for pkg in com.android.launcher3 org.lineageos.jelly org.lineageos.eleven org.lineageos.glimpse; do
+# Disable the stock LineageOS apps the shell replaces (100% reversible in uninstall.sh): launcher,
+# browser, gallery, music, contacts, clock, calculator, calendar. Settings, the camera, the recorder,
+# the file picker (DocumentsUI) and SIM Toolkit stay: nothing replaces them.
+for pkg in com.android.launcher3 org.lineageos.jelly org.lineageos.eleven org.lineageos.twelve \
+           org.lineageos.glimpse com.android.contacts com.android.deskclock com.android.calculator2 \
+           org.lineageos.etar; do
     pm disable-user --user 0 "$pkg" 2>/dev/null || true
 done
+# the stock Messaging app only while enzUI holds the SMS role. The stock Phone app stays: Telecom's
+# fallback call screen (if enzUI's can't come up, an emergency call included); the shell hides it and
+# its notifications instead.
+[ "$(cmd role get-role-holders android.app.role.SMS 2>/dev/null | tr -d '[:space:]')" = com.example.compositorapp ] \
+    && pm disable-user --user 0 com.android.messaging 2>/dev/null
 
 # Disable Android's swipe-only keyguard when no Android PIN/pattern is set
 # (safe no-op if the user has configured an Android PIN/pattern/password)

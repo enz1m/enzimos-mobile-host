@@ -29,9 +29,13 @@ import java.util.concurrent.TimeUnit;
  */
 final class EnzApps {
     private static final String TAG = "EnzApps";
-    /** Disabled by the enzUI module (uninstall.sh restores them): not offered for re-enabling */
-    private static final String[] MODULE_DISABLED = {
-            "com.android.launcher3", "org.lineageos.jelly", "org.lineageos.eleven", "org.lineageos.glimpse"};
+    /** The stock apps the shell replaces, disabled by the enzUI module (uninstall.sh restores them):
+     *  not offered for re-enabling. The stock Phone app stays enabled (Telecom's fallback call screen)
+     *  but is the shell's Phone's to stand in for, so it isn't listed either. */
+    static final String[] MODULE_DISABLED = {
+            "com.android.launcher3", "org.lineageos.jelly", "org.lineageos.eleven", "org.lineageos.twelve",
+            "org.lineageos.glimpse", "com.android.contacts", "com.android.deskclock",
+            "com.android.calculator2", "org.lineageos.etar", "com.android.messaging", "com.android.dialer"};
 
     private EnzApps() {}
 
@@ -58,7 +62,7 @@ final class EnzApps {
         return p != null && p.length() > 2 && p.length() < 200 && p.matches("[A-Za-z0-9_]+(\\.[A-Za-z0-9_]+)+");
     }
 
-    private static boolean moduleDisabled(String pkg) {
+    static boolean moduleDisabled(String pkg) {
         for (String p : MODULE_DISABLED) if (p.equals(pkg)) return true;
         return false;
     }

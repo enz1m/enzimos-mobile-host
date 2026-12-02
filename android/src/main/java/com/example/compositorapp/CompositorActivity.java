@@ -611,7 +611,8 @@ public class CompositorActivity extends NativeActivity {
             dir.setExecutable(true, false);
             for (android.content.pm.ResolveInfo ri : pm.queryIntentActivities(i, 0)) {
                 String pkg = ri.activityInfo.packageName;
-                if (pkg.equals(act.getPackageName())) continue;
+                // (the stock apps the shell stands in for: the Phone app stays enabled for Telecom)
+                if (pkg.equals(act.getPackageName()) || EnzApps.moduleDisabled(pkg)) continue;
                 String comp = pkg + "/" + ri.activityInfo.name;
                 java.io.File icon = new java.io.File(dir, pkg + ".png");
                 if (!icon.exists()) {

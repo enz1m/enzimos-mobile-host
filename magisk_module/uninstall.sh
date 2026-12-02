@@ -5,8 +5,11 @@ MODDIR=${0%/*}
 for r in /data/enzui/rootfs /data/local/tmp/chrootarch; do
     [ -f "$MODDIR/unlink-storage.sh" ] && sh "$MODDIR/unlink-storage.sh" "$r"
 done
-# Cleanly restore stock LineageOS Launcher & UI apps if enzUI Mobile OS module is removed
-for pkg in com.android.launcher3 org.lineageos.jelly org.lineageos.eleven org.lineageos.glimpse; do
+# Cleanly restore the stock LineageOS apps if enzUI Mobile OS module is removed (Phone and Messaging
+# before their roles go back to them below)
+for pkg in com.android.launcher3 org.lineageos.jelly org.lineageos.eleven org.lineageos.twelve \
+           org.lineageos.glimpse com.android.contacts com.android.deskclock com.android.calculator2 \
+           org.lineageos.etar com.android.dialer com.android.messaging; do
     pm enable "$pkg" 2>/dev/null || true
 done
 cmd package set-home-activity com.android.launcher3/.uioverrides.QuickstepLauncher 2>/dev/null || true

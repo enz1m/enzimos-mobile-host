@@ -1,6 +1,7 @@
 package com.example.compositorapp;
 
 import android.app.Notification;
+import android.app.role.RoleManager;
 import android.content.pm.ApplicationInfo;
 import android.content.pm.PackageManager;
 import android.os.Bundle;
@@ -51,6 +52,22 @@ public class EnzNotificationListener extends NotificationListenerService {
         pushAll();
     }
 
+    /** The stock Phone and Messages apps while enzUI holds their role: their notifications (voicemail,
+     *  texts) double what enzUI shows itself */
+    private static final java.util.List<String> STOCK_DIALERS = java.util.Arrays.asList(
+            "com.android.dialer", "com.google.android.dialer");
+    private static final java.util.List<String> STOCK_SMS = java.util.Arrays.asList(
+            "com.android.messaging", "com.google.android.apps.messaging");
+
+    private boolean replacedByEnzui(String pkg, RoleManager roles) {
+        if (roles == null || android.os.Build.VERSION.SDK_INT < 29) return false;
+        try {
+            if (STOCK_DIALERS.contains(pkg)) return roles.isRoleHeld(RoleManager.ROLE_DIALER);
+            if (STOCK_SMS.contains(pkg)) return roles.isRoleHeld(RoleManager.ROLE_SMS);
+        } catch (Exception ignored) {}
+        return false;
+    }
+
     private void pushAll() {
         try {
             StatusBarNotification[] active = getActiveNotifications();
@@ -60,11 +77,14 @@ public class EnzNotificationListener extends NotificationListenerService {
             RankingMap ranking = null;
             try { ranking = getCurrentRanking(); } catch (Exception ignored) {}
             Ranking rk = new Ranking();
+            RoleManager roles = android.os.Build.VERSION.SDK_INT >= 29
+                    ? getSystemService(RoleManager.class) : null;
             if (active != null) {
                 for (StatusBarNotification sbn : active) {
                     if (arr.length() >= 16) break;
                     Notification n = sbn.getNotification();
                     if (n == null || n.extras == null) continue;
+                    if (replacedByEnzui(sbn.getPackageName(), roles)) continue;
                     Bundle ex = n.extras;
                     CharSequence titleCs = ex.getCharSequence(Notification.EXTRA_TITLE);
                     CharSequence textCs = ex.getCharSequence(Notification.EXTRA_TEXT);
