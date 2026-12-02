@@ -1,0 +1,160 @@
+//! Starting phone-shell in the chroot (its supervisor), and the Wayland fd watcher that wakes the main loop
+
+use super::*;
+
+/// Watch Wayland display + listening socket fds and wake the main ALooper when readable.
+/// After each wake the thread waits for the main loop's ack (sent after dispatch) so a
+/// still-readable fd can never spin this thread.
+pub(super) fn spawn_wayland_fd_watcher(
+    fds: Vec<std::os::unix::io::RawFd>,
+    waker: android_activity::AndroidAppWaker,
+) -> crossbeam_channel::Sender<()> {
+    let (ack_tx, ack_rx) = crossbeam_channel::bounded::<()>(1);
+    std::thread::Builder::new()
+        .name("wl-fd-watch".into())
+        .spawn(move || loop {
+            let mut pfds: Vec<libc::pollfd> = fds
+                .iter()
+                .map(|fd| libc::pollfd { fd: *fd, events: libc::POLLIN, revents: 0 })
+                .collect();
+            let r = unsafe { libc::poll(pfds.as_mut_ptr(), pfds.len() as libc::nfds_t, 1000) };
+            if r > 0 {
+                waker.wake();
+                // Wait until the main loop dispatched (or 50ms safety timeout)
+                let _ = ack_rx.recv_timeout(Duration::from_millis(50));
+            } else if r < 0 {
+                std::thread::sleep(Duration::from_millis(5));
+            }
+        })
+        .ok();
+    ack_tx
+}
+
+/// Ensure Arch chroot is mounted and auto-launch `phone-shell` in the background.
+pub(super) fn auto_launch_phone_shell() {
+    std::thread::Builder::new()
+        .name("auto-launch-shell".into())
+        .spawn(|| {
+            // Brief delay so InitWindow sets the real screen size before shell connects
+            std::thread::sleep(Duration::from_millis(800));
+            let script = r#"
+mnt=/data/local/tmp/chrootarch
+# one launch at a time: two at once (the activity started twice together, as when SystemUI
+# restarts) would each stop the old supervisor and start their own, and two shells would run side
+# by side. (mkdir: Android's sh opens `exec` fds close-on-exec, so flock can't hold one; a lock left
+# by a killed launch is taken over after 30 s)
+lock=/data/local/tmp/enzui-shell-launch.lock
+i=0; until mkdir $lock 2>/dev/null; do [ $i -ge 150 ] && break; sleep 0.2; i=$((i + 1)); done
+trap "rmdir $lock 2>/dev/null" EXIT
+# (in the boot log too: logcat drops the app's early lines at boot)
+echo "$(date '+%T') shell launch: asked by the app" >> /data/local/tmp/enzui-boot.log
+if [ ! -x "$mnt/usr/local/bin/phone-shell" ]; then
+  echo "$(date '+%T') shell launch: no phone-shell installed" >> /data/local/tmp/enzui-boot.log
+  exit 0
+fi
+# (no /data remount: it can block indefinitely on f2fs and the chroot does not need dev/suid on /data)
+# the app's shared dir (files/shared in device-protected storage, made by the app with its SELinux
+# label: it is there before the first unlock after a reboot; not its cache dir,
+# which Android empties when storage runs low: the compositor's sockets went with it)
+shared=/data/user_de/0/com.example.compositorapp/files/shared
+mkdir -p $mnt/media/sdcard $mnt/var/cache $mnt/androidcache
+# (made by the compositor before it starts the shell; Linux users write there too). Sticky: the
+# apps run as an ordinary user (enzui-app-launch), which must not remove or replace the compositor's
+# sockets and FIFOs here (the bridge, Wayland, sound), only its own files
+chmod 1777 $shared
+mountpoint -q $mnt/dev || /system/bin/mount -o bind /dev $mnt/dev
+mountpoint -q $mnt/proc || /system/bin/mount -t proc none $mnt/proc
+mountpoint -q $mnt/sys || /system/bin/mount -t sysfs none $mnt/sys
+mountpoint -q $mnt/dev/pts || /system/bin/mount -t devpts none $mnt/dev/pts
+# POSIX shared memory (shm_open): Android's /dev has no /dev/shm; Hyprland's keymaps and dmabuf
+# format tables live there (without it every client of a nested Hyprland got disconnected)
+mkdir -p $mnt/dev/shm; grep -q " $mnt/dev/shm " /proc/mounts || /system/bin/mount -t tmpfs -o mode=1777,nosuid,nodev,size=256m tmpfs $mnt/dev/shm
+mountpoint -q $mnt/media/sdcard || /system/bin/mount -o bind /sdcard $mnt/media/sdcard
+mountpoint -q $mnt/var/cache || /system/bin/mount -t tmpfs none $mnt/var/cache
+# (an older mount, of the cache dir or of the shared dir in credential storage, is moved over to
+# the shared dir in device-protected storage)
+while grep " $mnt/androidcache " /proc/self/mountinfo | cut -d" " -f4 | grep -qv "^/user_de/"; do
+  /system/bin/umount -l $mnt/androidcache || break
+done
+mountpoint -q $mnt/androidcache || /system/bin/mount -o bind $shared $mnt/androidcache
+# Android's time zone for the Linux side (at every start, so a change made in Android follows):
+# without /etc/localtime every Linux app runs in UTC
+tz=$(getprop persist.sys.timezone)
+if [ -n "$tz" ] && [ -f "$mnt/usr/share/zoneinfo/$tz" ] && [ "$(readlink $mnt/etc/localtime)" != "/usr/share/zoneinfo/$tz" ]; then
+  ln -sfn "/usr/share/zoneinfo/$tz" $mnt/etc/localtime
+fi
+# System D-Bus + Avahi for Files -> Network discovery (avahi-browse). Browsing only: the installer
+# sets disable-publishing=yes, so the phone announces nothing. Started once, kept across shell
+# restarts; checked by asking them (pgrep -f would match this very script)
+if [ -x $mnt/usr/bin/avahi-daemon ]; then
+  in_root="/system/bin/chroot $mnt /usr/bin/env -i PATH=/usr/bin:/usr/sbin"
+  if ! $in_root /usr/bin/dbus-send --system --print-reply --dest=org.freedesktop.DBus /org/freedesktop/DBus org.freedesktop.DBus.GetId >/dev/null 2>&1; then
+    mkdir -p $mnt/run/dbus; rm -f $mnt/run/dbus/system_bus_socket $mnt/run/dbus/pid
+    $in_root /usr/bin/dbus-daemon --system --fork --nopidfile >/dev/null 2>&1
+  fi
+  $in_root /usr/bin/avahi-daemon -c >/dev/null 2>&1 || $in_root /usr/bin/avahi-daemon -D >/dev/null 2>&1
+fi
+# Android's transient status bar (shown, empty, for a moment when a swipe from the top edge pulls
+# our Control Center) is drawn see-through: a fabricated overlay makes its colour fully clear, so it
+# isn't seen as a faded band over our top bar. It stays across reboots; SystemUI reads it when it
+# starts (the next reboot after the first install)
+ov=com.android.shell:EnzClearTransientBars
+if ! cmd overlay list android 2>/dev/null | grep -q "\[x\] $ov"; then
+  cmd overlay fabricate --target android --name EnzClearTransientBars \
+    android:color/system_bar_background_semi_transparent 0x1c 0x00000000 >/dev/null 2>&1
+  cmd overlay enable --user 0 $ov >/dev/null 2>&1
+  echo "$(date '+%T') shell launch: clear transient bars overlay on" >> /data/local/tmp/enzui-boot.log
+fi
+# Supervisor: restart phone-shell if it ever exits/crashes (5 s backoff on fast crashes)
+pidf=/data/local/tmp/enzui-shell-supervisor.pid
+[ -f $pidf ] && kill -9 $(cat $pidf) 2>/dev/null
+killall -9 phone-shell 2>/dev/null
+sleep 0.2
+[ -s /data/local/tmp/phone-shell.log ] && mv -f /data/local/tmp/phone-shell.log /data/local/tmp/phone-shell.prev.log
+: > /data/local/tmp/phone-shell.log
+nohup sh -c '
+echo $$ > /data/local/tmp/enzui-shell-supervisor.pid
+# the shell is the foreground UI: the top-app groups of Android (big cores, schedtune boost),
+# inherited by the shell and the apps it starts. In the root groups the scheduler kept its UI
+# thread on little cores at ~1.2 GHz: a Home bounce drew at ~47 fps instead of the 60 of the display.
+for g in /dev/cpuset/top-app /dev/stune/top-app; do [ -w $g/cgroup.procs ] && echo $$ > $g/cgroup.procs; done
+mnt=/data/local/tmp/chrootarch
+log=/data/local/tmp/phone-shell.log
+while true; do
+  # another launch started a supervisor of its own meanwhile (the app started twice in a row: a
+  # deploy, boot and its watchdog): this one goes, or two shells would run side by side (one of
+  # them still "locked", sending every app that opens back Home)
+  [ "$(cat /data/local/tmp/enzui-shell-supervisor.pid 2>/dev/null)" = "$$" ] || exit 0
+  t0=$(date +%s)
+  # the compositor makes its Wayland socket a moment after the app starts (first boot: after its
+  # shared folder is made): the shell waits for it (up to 20 s) instead of failing and restarting
+  i=0; while [ ! -S $mnt/androidcache/wayland-0 ] && [ $i -lt 40 ]; do sleep 0.5; i=$((i + 1)); done
+  # the Vulkan driver the installer picked for this GPU (installer/gpu/select-driver.sh), else Turnip
+  gpu=$(grep -E "^[A-Z_][A-Z0-9_]*=[^ ]*$" $mnt/opt/enzui/gpu.env 2>/dev/null | tr "\n" " ")
+  [ -n "$gpu" ] || gpu="VK_ICD_FILENAMES=/opt/turnip/usr/share/vulkan/icd.d/freedreno_icd.aarch64.json WGPU_BACKEND=vulkan MESA_VK_WSI_DEBUG=sw"
+  /system/bin/chroot $mnt /usr/bin/env -i \
+    HOME=/root USER=root \
+    PATH=/usr/local/sbin:/usr/local/bin:/usr/bin \
+    XDG_RUNTIME_DIR=/tmp \
+    WAYLAND_DISPLAY=/androidcache/wayland-0 \
+    $gpu \
+    /usr/local/bin/phone-shell >>$log 2>&1 </dev/null
+  echo "[supervisor] phone-shell exited ($?)" >>$log
+  if [ $(stat -c%s $log 2>/dev/null || echo 0) -gt 2097152 ]; then tail -c 262144 $log > $log.tmp; mv $log.tmp $log; fi
+  if [ $(( $(date +%s) - t0 )) -lt 5 ]; then sleep 5; else sleep 1; fi
+done
+' >/dev/null 2>&1 </dev/null &
+echo "$(date '+%T') shell launch: supervisor started" >> /data/local/tmp/enzui-boot.log
+"#;
+            // (vfork spawn, not `Command`: a fork at the compositor's start, with its threads coming
+            // up, could hang before exec, and the phone would come up without its shell)
+            match crate::su::output(script) {
+                Some(_) => log::info!("Auto-launch phone-shell: supervisor started"),
+                None => {
+                    log::warn!("Failed to auto-launch phone-shell");
+                    // (no root: nothing else can write the boot log; Android's log has it)
+                }
+            }
+        })
+        .ok();
+}

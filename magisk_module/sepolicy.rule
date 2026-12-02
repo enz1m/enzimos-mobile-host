@@ -1,0 +1,22 @@
+# Allow CompositorApp (Wayland compositor) to receive wl_shm memfd & dmabuf FDs from Linux chroot clients
+# while keeping SELinux 100% Enforcing.
+typeattribute tmpfs mlstrustedobject
+allow untrusted_app tmpfs file { read write getattr map }
+allow priv_app tmpfs file { read write getattr map }
+allow untrusted_app_29 tmpfs file { read write getattr map }
+allow untrusted_app_30 tmpfs file { read write getattr map }
+allow untrusted_app_32 tmpfs file { read write getattr map }
+allow untrusted_app vendor_sysfs_battery_supply dir { search read open getattr }
+allow untrusted_app vendor_sysfs_battery_supply file { read open getattr }
+allow priv_app vendor_sysfs_battery_supply dir { search read open getattr }
+allow priv_app vendor_sysfs_battery_supply file { read open getattr }
+# Desktop mode: the compositor forwards phone app windows into the nested desktop compositor
+# (Hyprland in the chroot, Magisk domain): it connects to that compositor's Wayland socket
+allow untrusted_app magisk unix_stream_socket connectto
+allow priv_app magisk unix_stream_socket connectto
+# The compositor's sockets and pipes (wayland-0, the bridge, audio / mic / camera) live in its shared
+# folder in device-protected storage. A fresh install runs the app as priv_app (the module's priv-app),
+# whose data is privapp_data_file: without these the Wayland socket can't be created (EACCES) and the
+# shell never connects (an upgraded install keeps its app_data_file labels and doesn't need them)
+allow priv_app privapp_data_file sock_file { create unlink getattr setattr read write open }
+allow priv_app privapp_data_file fifo_file { create unlink getattr setattr read write open }

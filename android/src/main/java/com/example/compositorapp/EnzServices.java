@@ -1,0 +1,175 @@
+package com.example.compositorapp;
+
+import android.content.Context;
+import android.os.Handler;
+import android.os.HandlerThread;
+import android.util.Log;
+
+import org.json.JSONArray;
+import org.json.JSONObject;
+
+/**
+ * Android side of the phone services layer (org.enzim.Phone, provided by enzim-phoned in the
+ * Linux chroot). One entry point for requests — {@link #svc(String)}, called from the
+ * compositor bridge over JNI — and one way out for events — {@link #emit(JSONObject)}, relayed
+ * to the "phone" topic. The bridge only passes JSON through; what Android needs to do lives in
+ * the modules ({@link EnzLocation}, {@link EnzSensors}, {@link EnzCamera}, {@link EnzContactsEdit},
+ * {@link EnzMms}, {@link EnzInCallService}).
+ *
+ * Request:  {"op": "location.start", ...arguments}
+ * Reply:    {"ok": true, ...} or {"ok": false, "error": "..."}
+ * Event:    {"type": "svc_event", "kind": "location" | "sensor" | "calls" | ..., ...}
+ */
+public final class EnzServices {
+    private static final String TAG = "EnzServices";
+
+    private static HandlerThread sThread;
+    private static Handler sHandler;
+
+    private EnzServices() {}
+
+    /** The app context (the compositor activity is always alive while the bridge is) */
+    static Context ctx() {
+        CompositorActivity a = CompositorActivity.sInstance;
+        return a == null ? null : a.getApplicationContext();
+    }
+
+    /** One background looper for Android callbacks (location, sensors, camera) */
+    static synchronized Handler handler() {
+        if (sHandler == null) {
+            sThread = new HandlerThread("enz-services");
+            sThread.start();
+            sHandler = new Handler(sThread.getLooper());
+        }
+        return sHandler;
+    }
+
+    static JSONObject ok() {
+        JSONObject o = new JSONObject();
+        try {
+            o.put("ok", true);
+        } catch (Exception ignored) {
+        }
+        return o;
+    }
+
+    static JSONObject fail(String error) {
+        JSONObject o = new JSONObject();
+        try {
+            o.put("ok", false);
+            o.put("error", error == null ? "failed" : error);
+        } catch (Exception ignored) {
+        }
+        return o;
+    }
+
+    /** An event for enzim-phoned (one JSON line on the bridge's "phone" topic) */
+    static void emit(JSONObject event) {
+        try {
+            event.put("type", "svc_event");
+            CompositorActivity.serviceEvent(event.toString());
+        } catch (Exception e) {
+            Log.w(TAG, "emit: " + e);
+        }
+    }
+
+    /** Can Android read this shared-cache file (one enzim-phoned put there)? */
+    /**
+     * `media.scan {paths}`: files Linux created, changed, moved or deleted in the shared storage
+     * (~/Pictures, ~/Downloads, … are bind mounts of it). MediaProvider doesn't index root's writes
+     * through FUSE, so without this they'd be missing from the Gallery and Android's file pickers
+     * (and deleted ones would linger). A scan of a missing path removes its entry.
+     */
+    private static JSONObject scanMedia(Context c, JSONObject r) throws Exception {
+        JSONArray a = r.optJSONArray("paths");
+        java.util.List<String> paths = new java.util.ArrayList<>();
+        if (a != null) for (int i = 0; i < a.length() && paths.size() < 500; i++) {
+            String p = a.optString(i);
+            // shared storage only, never app-private data
+            if (p.startsWith("/storage/emulated/0/") && !p.contains("/../")
+                    && !p.startsWith("/storage/emulated/0/Android/")) {
+                paths.add(p);
+            }
+        }
+        if (!paths.isEmpty()) {
+            android.media.MediaScannerConnection.scanFile(c, paths.toArray(new String[0]), null, null);
+        }
+        JSONObject o = ok();
+        o.put("scanned", paths.size());
+        return o;
+    }
+
+    private static JSONObject checkFile(Context c, String rel) throws Exception {
+        if (rel.contains("..")) return fail("bad path");
+        java.io.File f = new java.io.File(EnzShared.dir(c), rel);
+        JSONObject o = ok();
+        o.put("exists", f.exists());
+        o.put("readable", f.canRead());
+        o.put("size", f.length());
+        return o;
+    }
+
+    /** Called from the bridge (JNI). Never throws. */
+    public static String svc(String requestJson) {
+        try {
+            JSONObject r = new JSONObject(requestJson);
+            String op = r.optString("op");
+            Context c = ctx();
+            if (c == null) return fail("phone side not ready").toString();
+            int dot = op.indexOf('.');
+            String area = dot < 0 ? op : op.substring(0, dot);
+            String what = dot < 0 ? "" : op.substring(dot + 1);
+            JSONObject out;
+            switch (area) {
+                case "location":
+                    out = EnzLocation.handle(c, what, r);
+                    break;
+                case "sensors":
+                    out = EnzSensors.handle(c, what, r);
+                    break;
+                case "camera":
+                    out = what.startsWith("stream_") || what.startsWith("record_") || what.equals("controls") || what.equals("set")
+                            ? EnzCameraStream.handle(c, what, r) : EnzCamera.handle(c, what, r);
+                    break;
+                case "contacts":
+                    out = EnzContactsEdit.handle(c, what, r);
+                    break;
+                case "mms":
+                    out = EnzMms.handle(c, what, r);
+                    break;
+                case "calls":
+                    out = EnzInCallService.handle(what, r);
+                    break;
+                case "mic":
+                    out = EnzMic.handle(c, what, r);
+                    break;
+                case "files":
+                    out = checkFile(c, r.optString("file"));
+                    break;
+                case "media":
+                    out = scanMedia(c, r);
+                    break;
+                case "alarm":
+                    out = EnzAlarms.handle(c, what, r);
+                    break;
+                case "sound":
+                    out = EnzSounds.handle(c, what, r);
+                    break;
+                case "apps":
+                    out = EnzApps.handle(c, what, r);
+                    break;
+                case "notif":
+                    out = "open".equals(what)
+                            ? EnzNotificationListener.openKey(c, r.optString("key"), r.optInt("display", -1))
+                            : fail("unknown notif op " + what);
+                    break;
+                default:
+                    out = fail("unknown op " + op);
+            }
+            return out.toString();
+        } catch (Throwable t) {
+            Log.w(TAG, "svc: " + t);
+            return fail(t.toString()).toString();
+        }
+    }
+}

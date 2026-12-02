@@ -1,0 +1,51 @@
+[package]
+name = "enz-applink"
+version = "0.1.0"
+edition = "2024"
+publish = false
+license = "MIT"
+description = "App Link: your phone's Android apps in windows on this PC (enzUI)"
+
+[[bin]]
+name = "enz-applink"
+path = "src/main.rs"
+
+[dependencies]
+iced = { git = "https://github.com/enz1m/enzim-iced.git", rev = "b356564b8fb10ae92cac495ef75421a438444c8e", default-features = false, features = ["wgpu", "tiny-skia", "crisp", "web-colors", "thread-pool", "linux-theme-detection", "wayland", "wayland-dlopen", "wayland-decorations", "svg", "a11y", "tokio", "image"] }
+enzui-core = { git = "https://github.com/enz1m/enzui.git", rev = "627ed2e55c02d64d275adc7358b0e6d5026fe667", features = ["accesskit"] }
+enzui-theme = { git = "https://github.com/enz1m/enzui.git", rev = "627ed2e55c02d64d275adc7358b0e6d5026fe667" }
+enzui-widgets = { git = "https://github.com/enz1m/enzui.git", rev = "627ed2e55c02d64d275adc7358b0e6d5026fe667", features = ["application-dbus"] }
+enzui-external-image = { git = "https://github.com/enz1m/enzui.git", rev = "627ed2e55c02d64d275adc7358b0e6d5026fe667" }
+gstreamer = "0.24"
+gstreamer-app = { version = "0.24", features = ["v1_24"] }
+gstreamer-video = "0.24"
+gstreamer-allocators = "0.24"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+base64 = "0.22"
+dirs = "5"
+libc = "0.2"
+tokio = { version = "1", features = ["rt"] }
+
+[profile.release]
+debug = 0
+strip = "debuginfo"
+codegen-units = 16
+
+[profile.dev]
+opt-level = 2
+debug = 0
+
+[profile.dev.package."*"]
+opt-level = 2
+debug = 0
+
+
+[patch.crates-io]
+winit = { git = "https://github.com/enz1m/enzim-winit.git", rev = "405e1caca89357f6da20eafe7ed8abc686567092" }
+zbus = { git = "https://github.com/enz1m/enzim-zbus.git", rev = "e182645b56d15e637bb6c8144f99ebfa7f900716" }
+zbus_macros = { git = "https://github.com/enz1m/enzim-zbus.git", rev = "e182645b56d15e637bb6c8144f99ebfa7f900716" }
+zbus_names = { git = "https://github.com/enz1m/enzim-zbus.git", rev = "e182645b56d15e637bb6c8144f99ebfa7f900716" }
+zvariant = { git = "https://github.com/enz1m/enzim-zbus.git", rev = "e182645b56d15e637bb6c8144f99ebfa7f900716" }
+zvariant_derive = { git = "https://github.com/enz1m/enzim-zbus.git", rev = "e182645b56d15e637bb6c8144f99ebfa7f900716" }
+zvariant_utils = { git = "https://github.com/enz1m/enzim-zbus.git", rev = "e182645b56d15e637bb6c8144f99ebfa7f900716" }

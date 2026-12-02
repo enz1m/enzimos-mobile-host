@@ -1,0 +1,43 @@
+[package]
+name = "compositor"
+version = "0.1.0"
+edition = "2021"
+
+[lib]
+crate-type = ["cdylib"]
+
+[dependencies]
+# Android NativeActivity integration (replaces Slint)
+android-activity = { version = "0.6", features = ["native-activity"] }
+
+# Smithay for Wayland compositor (direct EGL/GLES rendering to ANativeWindow)
+smithay = { git = "https://github.com/enz1m/enzim-smithay.git", rev = "6e3cae2c1154ccb351d4f24f3c4c4d3317d45be1", default-features = false, features = ["backend_egl", "wayland_frontend", "renderer_gl", "desktop"] }
+
+log = "0.4"
+android_logger = "0.14"
+
+# JNI for calling Android Java APIs
+jni = "0.21"
+
+# Thread-safe channel for callbacks from Java
+crossbeam-channel = "0.5"
+
+# Lazy static for global state
+once_cell = "1.19"
+
+# JSON serialization for the Android hardware IPC bridge
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+libc = "0.2"
+
+# Desktop mode: phone app windows forwarded into the nested desktop compositor (forward.rs)
+wayland-client = "0.31"
+wayland-protocols = { version = "0.32", features = ["client", "staging"] }
+
+# Use xkbcommon-dl for dynamic loading (doesn't require library at build time)
+[target.'cfg(target_os = "android")'.dependencies]
+xkbcommon-dl = "0.4"
+
+# For non-Android targets, use regular xkbcommon
+[target.'cfg(not(target_os = "android"))'.dependencies]
+xkbcommon = { version = "0.8.0", features = ["wayland"] }

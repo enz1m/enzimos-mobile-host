@@ -1,0 +1,6 @@
+id=enzui-mobile-os
+name=enzUI Mobile OS Shell
+version=v1.0.0
+versionCode=100
+author=enzUI
+description=Turns any LineageOS/AOSP device into a native Wayland + enzUI Linux phone. Installs CompositorApp as privileged Home/Dialer/NotificationListener and auto-boots the Linux shell.

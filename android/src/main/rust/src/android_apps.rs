@@ -1,0 +1,198 @@
+//! Android apps inside the shell.
+//!
+//! An Android app runs on a private virtual display owned by a root helper
+//! (`VdHelper.java`, started through `su … app_process` from our APK). The display renders
+//! into a SurfaceTexture of ours (`VdBridge.java`) that the render thread samples as an external
+//! GL texture and draws into the frame the shell shows (`content rect`). Touches inside that
+//! rect and the frame's Back button go to the helper over its stdin.
+
+use std::io::{BufRead, BufReader, Write};
+use crate::su::Child;
+
+/// Snapshot id the renderer keeps the Android texture of surface slot 0 under (slot n: + n)
+pub const ANDROID_GID: u32 = 0xFFFF_FF00;
+/// Android apps at once: the phone shows one; desktop mode keeps the others as desktop windows
+/// (VdBridge.SLOTS)
+pub const SLOTS: u32 = 4;
+
+/// The renderer's snapshot id of surface `slot`
+pub fn gid(slot: u32) -> u32 {
+    ANDROID_GID + slot
+}
+
+/// The surface slot whose texture snapshot `gid` is
+pub fn slot_of_gid(gid: u32) -> Option<u32> {
+    gid.checked_sub(ANDROID_GID).filter(|s| *s < SLOTS)
+}
+/// Display density for Android apps on the desktop (desktop mode): more room in a window than a phone-dense display gives
+pub const DESKTOP_DPI: i32 = 240;
+
+/// A tapped Android notification waiting for its app's display: (sbn key, package, when)
+static PENDING_NOTIF: std::sync::Mutex<Option<(String, String, std::time::Instant)>> = std::sync::Mutex::new(None);
+
+/// Send a notification's content intent onto display `display` (EnzNotificationListener.openKey)
+fn fire_notification(key: String, display: i32) {
+    let _ = std::thread::Builder::new().name("android-notif-open".into()).spawn(move || {
+        let req = serde_json::json!({ "op": "notif.open", "key": key, "display": display }).to_string();
+        match crate::hardware_bridge::service_request(&req) {
+            Ok(r) => log::info!("android: notification opened on display {display}: {r}"),
+            Err(e) => log::warn!("android: notification open failed: {e}"),
+        }
+    });
+}
+
+/// A tap on an Android notification (`key` = "user|package|id|tag|uid"): opened on the app's
+/// display once its session is ready (the shell opens the frame for that app at the same time)
+pub fn open_notification(key: &str, session: Option<&Session>) {
+    let Some(pkg) = key.split('|').nth(1).filter(|p| !p.is_empty()) else { return };
+    if let Some(s) = session.filter(|s| s.package() == pkg) {
+        let d = s.display.load(std::sync::atomic::Ordering::Acquire);
+        if d >= 0 {
+            fire_notification(key.to_owned(), d);
+            return;
+        }
+    }
+    if let Ok(mut p) = PENDING_NOTIF.lock() {
+        *p = Some((key.to_owned(), pkg.to_owned(), std::time::Instant::now()));
+    }
+}
+
+/// The session for `pkg` got its display: a notification tapped for it goes there now
+fn on_ready(pkg: &str, display: i32) {
+    let due = PENDING_NOTIF.lock().ok().and_then(|mut p| match p.as_ref() {
+        Some((_, k, t)) if k == pkg && t.elapsed() < std::time::Duration::from_secs(20) => p.take(),
+        _ => None,
+    });
+    if let Some((key, _, _)) = due {
+        fire_notification(key, display);
+    }
+}
+
+pub struct Session {
+    /// The app's virtual display (-1 until the helper reports it)
+    display: std::sync::Arc<std::sync::atomic::AtomicI32>,
+    pub component: String,
+    /// Its surface (VdBridge slot), texture (`gid`) and desktop window
+    pub slot: u32,
+    child: Option<Child>,
+    stdin: Option<std::fs::File>,
+    /// Virtual display size in pixels
+    pub size_px: (i32, i32),
+    /// SurfaceTexture generation attached to GL (0 = not yet)
+    pub attached_gen: i32,
+}
+
+/// Only plain component names reach the root shell command
+fn valid_component(c: &str) -> bool {
+    !c.is_empty()
+        && c.len() < 300
+        && c.contains('/')
+        && c.chars().all(|ch| ch.is_ascii_alphanumeric() || "._/$".contains(ch))
+}
+
+impl Session {
+    pub fn start(component: &str, w_px: i32, h_px: i32, dpi: i32, slot: u32) -> Option<Session> {
+        if !valid_component(component) {
+            log::warn!("android: refusing component {component:?}");
+            return None;
+        }
+        let apk = crate::hardware_bridge::apk_path()?;
+        if !apk.chars().all(|ch| ch.is_ascii_alphanumeric() || "/._-=~".contains(ch)) {
+            log::warn!("android: unexpected apk path {apk:?}");
+            return None;
+        }
+        let script = format!(
+            // single-quoted: an inner-class activity's `$` (Settings$BlueToothPairingActivity) was
+            // expanded by su's shell, which opened the app's main screen instead (valid_component
+            // allows no quote, so nothing can leave the quotes)
+            "CLASSPATH={apk} exec app_process /system/bin com.example.compositorapp.VdHelper serve '{component}' {w_px} {h_px} {dpi} {slot}"
+        );
+        // (vfork spawn: a fork in this many-threaded process could hang before exec)
+        let mut child = crate::su::spawn_piped(&script)?;
+        let display = std::sync::Arc::new(std::sync::atomic::AtomicI32::new(-1));
+        if let Some(out) = child.stdout.take() {
+            let comp = component.to_owned();
+            let disp = display.clone();
+            let _ = std::thread::Builder::new().name("android-helper".into()).spawn(move || {
+                for line in BufReader::new(out).lines().map_while(Result::ok) {
+                    log::info!("android helper ({comp}): {line}");
+                    if let Some(id) = line.strip_prefix("ready ").and_then(|n| n.trim().parse::<i32>().ok()) {
+                        disp.store(id, std::sync::atomic::Ordering::Release);
+                        on_ready(comp.split('/').next().unwrap_or(""), id);
+                    }
+                }
+            });
+        }
+        let stdin = child.stdin.take();
+        log::info!("android: started {component} at {w_px}x{h_px} (surface {slot})");
+        Some(Session { display, component: component.to_owned(), slot, child: Some(child), stdin, size_px: (w_px, h_px), attached_gen: 0 })
+    }
+
+    /// The renderer's snapshot id of its texture
+    pub fn gid(&self) -> u32 {
+        gid(self.slot)
+    }
+
+    pub fn package(&self) -> &str {
+        self.component.split('/').next().unwrap_or("")
+    }
+
+    /// The helper still runs (it exits when the app's display could not be made)
+    pub fn alive(&mut self) -> bool {
+        self.child.as_mut().is_some_and(|c| !c.try_wait())
+    }
+
+    /// Resize the app's display (and the frames it draws into) to `w`×`h` pixels
+    pub fn resize(&mut self, w: i32, h: i32) {
+        crate::hardware_bridge::vd_resize(self.slot, w, h);
+        self.send(&format!("r {w} {h}"));
+        self.size_px = (w, h);
+        log::info!("android: display resized to {w}x{h}");
+    }
+
+    pub fn send(&mut self, line: &str) {
+        if let Some(s) = self.stdin.as_mut() {
+            if writeln!(s, "{line}").and_then(|_| s.flush()).is_err() {
+                self.stdin = None;
+            }
+        }
+    }
+}
+
+impl Drop for Session {
+    fn drop(&mut self) {
+        // "q" then EOF: the helper releases the display (the app's windows go with it)
+        self.send("q");
+        self.stdin = None;
+        let Some(mut child) = self.child.take() else { return };
+        let _ = std::thread::Builder::new().name("android-helper-reap".into()).spawn(move || {
+            for _ in 0..30 {
+                if child.try_wait() {
+                    return;
+                }
+                std::thread::sleep(std::time::Duration::from_millis(100));
+            }
+            child.kill();
+            child.wait();
+        });
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn components() {
+        assert!(super::valid_component("com.android.calculator2/.Calculator"));
+        assert!(super::valid_component("org.lineageos.etar/com.android.calendar.AllInOneActivity"));
+        assert!(!super::valid_component("x/y; rm -rf /"));
+        assert!(!super::valid_component("noslash"));
+    }
+
+    #[test]
+    fn surface_slots() {
+        assert_eq!(super::slot_of_gid(super::gid(0)), Some(0));
+        assert_eq!(super::slot_of_gid(super::gid(3)), Some(3));
+        assert_eq!(super::slot_of_gid(super::gid(super::SLOTS)), None);
+        assert_eq!(super::slot_of_gid(5), None);
+    }
+}

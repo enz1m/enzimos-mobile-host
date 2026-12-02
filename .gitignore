@@ -1,0 +1,13 @@
+.gradle/
+/build/
+/android/build/
+local.properties
+/android/src/main/rust/target/
+/android/src/main/rust/.cargo/
+/applink/desktop/target/
+/bootanim/build/
+*.iml
+.idea/
+# build outputs copied into the Magisk module
+/magisk_module/system/priv-app/CompositorApp/CompositorApp.apk
+/magisk_module/system/product/media/bootanimation.zip

@@ -1,0 +1,164 @@
+#!/system/bin/sh
+# enzUI Mobile OS early-boot service (Magisk / KernelSU universal module)
+
+MODDIR=${0%/*}
+LOG=/data/local/tmp/enzui-boot.log
+exec >>"$LOG" 2>&1
+echo "=== enzUI Mobile OS boot: $(date) ==="
+
+# Root for CompositorApp (it starts the Linux side), before it asks: granted here at every boot, as
+# soon as the package manager answers (before the app starts as the home screen). The installer
+# grants it too, but the app's uid can change at the first boot after an install (the module's
+# system copy and the installed one are reconciled): without a grant for the new uid Magisk would
+# show a prompt nobody is there to answer, and the shell would never start
+i=0
+while [ $i -lt 120 ]; do
+    uid=$(pm list packages -U com.example.compositorapp 2>/dev/null | sed -n 's/.*uid:\([0-9]*\).*/\1/p' | head -n 1)
+    [ -n "$uid" ] && break
+    sleep 0.5; i=$((i + 1))
+done
+if [ -n "$uid" ]; then
+    magisk --sqlite "REPLACE INTO policies (uid,policy,until,logging,notification) VALUES($uid,2,0,1,0)" \
+        && echo "$(date '+%T') root allowed for the app (uid $uid)"
+fi
+
+# Wait for Android boot_completed
+while [ "$(getprop sys.boot_completed)" != "1" ]; do
+    sleep 1
+done
+sleep 2
+
+# 0. Ensure SELinux rules are active (works even when module was installed manually without preinit mirror)
+if [ -f "$MODDIR/sepolicy.rule" ]; then
+    SEPOL_BIN=$(command -v magiskpolicy || command -v supolicy || echo /data/adb/magisk/magiskpolicy)
+    [ -x "$SEPOL_BIN" ] && "$SEPOL_BIN" --live --apply "$MODDIR/sepolicy.rule" || true
+fi
+
+# Android's own system updates (LineageOS's updater) off, until an update has been tested with
+# enzUI: it replaces the boot image, and with it the Magisk root enzUI runs on. Once per phone (the
+# marker): turned back on by hand (`pm enable org.lineageos.updater`) it stays on. A ROM without that
+# updater marks it done; a failure changes nothing and is tried again at the next boot
+UPD_MARK=/data/adb/enzui-android-updates-off
+if [ ! -e $UPD_MARK ]; then
+    if pm list packages -e 2>/dev/null | grep -qx 'package:org.lineageos.updater'; then
+        pm disable-user --user 0 org.lineageos.updater >/dev/null 2>&1 \
+            && echo "Android's system updater turned off (LineageOS)" && touch $UPD_MARK
+    elif pm list packages 2>/dev/null | grep -q .; then
+        touch $UPD_MARK
+    fi
+fi
+
+# 1. Mount the Arch Linux ARM rootfs (the path CompositorApp's shell supervisor uses)
+ROOTFS=""
+[ -d /data/local/tmp/chrootarch/usr ] && ROOTFS=/data/local/tmp/chrootarch
+
+if [ -n "$ROOTFS" ]; then
+    echo "Mounting Linux rootfs at $ROOTFS"
+    mkdir -p "$ROOTFS/proc" "$ROOTFS/sys" "$ROOTFS/dev" "$ROOTFS/dev/pts" "$ROOTFS/androidcache" "$ROOTFS/media/sdcard"
+    mountpoint -q "$ROOTFS/proc" || mount -t proc proc "$ROOTFS/proc"
+    mountpoint -q "$ROOTFS/sys" || mount -t sysfs sysfs "$ROOTFS/sys"
+    mountpoint -q "$ROOTFS/dev" || mount -o bind /dev "$ROOTFS/dev"
+    mountpoint -q "$ROOTFS/dev/pts" || mount -o bind /dev/pts "$ROOTFS/dev/pts"
+    # the app's shared dir (not its cache dir: Android empties that when storage runs low, and the
+    # compositor's sockets went with it). Only the app makes it (a root-made dir would lack the
+    # app's SELinux categories and the app couldn't write there): until it exists the phone
+    # shell's launcher mounts it
+    SHARED=/data/user_de/0/com.example.compositorapp/files/shared
+    # (an older mount, of the cache dir or of the shared dir in credential storage, is replaced)
+    while grep " $ROOTFS/androidcache " /proc/self/mountinfo | cut -d" " -f4 | grep -qv "^/user_de/"; do
+        umount -l "$ROOTFS/androidcache" || break
+    done
+    if [ -d $SHARED ]; then
+        chmod 1777 $SHARED  # sticky: see shell_launch.rs
+        mountpoint -q "$ROOTFS/androidcache" || mount -o bind $SHARED "$ROOTFS/androidcache"
+    fi
+    [ -d /sdcard ] && { mountpoint -q "$ROOTFS/media/sdcard" || mount -o bind /sdcard "$ROOTFS/media/sdcard"; }
+    # Android's Pictures / DCIM / Download / Documents / Music / Movies in the Linux home (waits for
+    # the user's storage to unlock, in the background)
+    [ -f "$MODDIR/link-storage.sh" ] && sh "$MODDIR/link-storage.sh" "$ROOTFS" &
+fi
+
+# 2. Pre-authorize CompositorApp in Magisk superuser DB (no prompt/denied toast on boot)
+APP_UID=$(stat -c %u /data/data/com.example.compositorapp 2>/dev/null)
+if [ -n "$APP_UID" ]; then
+    MAGISK_BIN=$(command -v magisk || echo /debug_ramdisk/magisk)
+    if [ -x "$MAGISK_BIN" ]; then
+        "$MAGISK_BIN" --sqlite "REPLACE INTO policies (uid, policy, until, logging, notification) VALUES ($APP_UID, 2, 0, 0, 0);" || true
+    fi
+fi
+
+# 3. Configure CompositorApp as sole Home / Dialer / NotificationListener & strip stock UI clutter
+cmd package set-home-activity com.example.compositorapp/.CompositorActivity || true
+cmd notification allow_listener com.example.compositorapp/.EnzNotificationListener || true
+cmd role add-role-holder android.app.role.DIALER com.example.compositorapp || true
+# Runtime permissions for the in-process bridge queries (Contacts, Call log, SMS)
+for perm in READ_CONTACTS READ_CALL_LOG READ_SMS SEND_SMS RECEIVE_SMS RECEIVE_MMS RECEIVE_WAP_PUSH \
+            READ_PHONE_STATE READ_PHONE_NUMBERS CALL_PHONE POST_NOTIFICATIONS BLUETOOTH_CONNECT \
+            WRITE_CONTACTS CAMERA ACCESS_FINE_LOCATION ACCESS_COARSE_LOCATION ACTIVITY_RECOGNITION RECORD_AUDIO; do
+    pm grant com.example.compositorapp "android.permission.$perm" 2>/dev/null || true
+done
+# Settings → SIMs: mobile data used this month (usage stats access)
+appops set com.example.compositorapp GET_USAGE_STATS allow 2>/dev/null || true
+appops set com.example.compositorapp SCHEDULE_EXACT_ALARM allow 2>/dev/null || true
+# enzUI is the default SMS app (EnzSms stores incoming texts, the shell's Messages app is the UI;
+# without a default SMS app incoming texts are dropped). Taken over from nobody or the stock
+# Messaging app; another SMS app the user picked is left alone. uninstall.sh gives it back.
+SMS_HOLDER="$(cmd role get-role-holders android.app.role.SMS 2>/dev/null | tr -d '[:space:]')"
+if [ -z "$SMS_HOLDER" ] || [ "$SMS_HOLDER" = "com.android.messaging" ]; then
+    cmd role add-role-holder android.app.role.SMS com.example.compositorapp 2>/dev/null || true
+fi
+
+# Disable stock LineageOS Launcher & redundant UI apps (100% reversible in uninstall.sh)
+for pkg in com.android.launcher3 org.lineageos.jelly org.lineageos.eleven org.lineageos.glimpse; do
+    pm disable-user --user 0 "$pkg" 2>/dev/null || true
+done
+
+# Disable Android's swipe-only keyguard when no Android PIN/pattern is set
+# (safe no-op if the user has configured an Android PIN/pattern/password)
+locksettings set-disabled true 2>/dev/null || true
+# (only then: with a PIN set, "dismiss" raises Android's PIN bouncer over the shell's lock screen,
+# which after a reboot unlocks Android itself with that PIN)
+if [ "$(locksettings get-disabled 2>/dev/null)" = true ]; then
+    wm dismiss-keyguard 2>/dev/null || true
+fi
+# With the keyguard disabled, SystemUI's delayed "lock" step (5 s after screen-off) dismisses it
+# again and that wakes the dozing screen (WAKE_REASON_GESTURE / BOUNCER_DOZING): the phone never
+# stayed asleep. Locking right at screen-off avoids the wake-up.
+settings put secure lock_screen_lock_after_timeout 0 2>/dev/null || true
+# Android's own lock screen stays locked under the shell's (it guards the Android PIN, fingerprints,
+# encrypted storage). On a wake the shell covers it within ~50 ms; when the phone is sluggish it can
+# show for a split second first: then it should show nothing — no notifications, media, wallet /
+# device controls or weather on it (the app blackens its wallpaper). The shell's own lock screen
+# and notifications don't use these.
+for k in lock_screen_show_notifications lock_screen_allow_private_notifications media_controls_lock_screen \
+         lockscreen_show_wallet lockscreen_show_controls lock_screen_weather_enabled; do
+    settings put secure $k 0 2>/dev/null || true
+done
+
+# 4. Ensure CompositorActivity has a live listening wayland-0 socket (clean stale sockets from prior boot / Direct Boot)
+if ! grep -q "com.example.compositorapp/files/shared/wayland-0" /proc/net/unix 2>/dev/null; then
+    am force-stop com.example.compositorapp 2>/dev/null || true
+    rm -f /data/user_de/0/com.example.compositorapp/files/shared/wayland-0 \
+          /data/user_de/0/com.example.compositorapp/files/shared/wayland-0.lock \
+          /data/user_de/0/com.example.compositorapp/files/shared/android-bridge.sock
+    am start -n com.example.compositorapp/.CompositorActivity || true
+fi
+
+# phone-shell itself is started (and restarted if it exits) by CompositorActivity's supervisor
+# (auto_launch_phone_shell in android/src/main/rust/src/lib.rs) once the Wayland socket is up
+echo "=== enzUI Mobile OS ready ==="
+
+# 5. Watchdog: the shell should be up within a minute and a half of boot. If the app comes up
+# without starting it (possible on the first boot after an install), the screen stays blank: the
+# app is started again then (its start launches the shell)
+(
+    i=0
+    while [ $i -lt 45 ]; do
+        pidof phone-shell >/dev/null && exit 0
+        sleep 2; i=$((i + 1))
+    done
+    echo "$(date '+%T') watchdog: no shell after 90 s, starting the app again" >> /data/local/tmp/enzui-boot.log
+    am force-stop com.example.compositorapp 2>/dev/null
+    sleep 1
+    am start -n com.example.compositorapp/.CompositorActivity >/dev/null 2>&1
+) &

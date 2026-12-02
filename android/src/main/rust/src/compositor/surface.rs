@@ -1,0 +1,282 @@
+//! wl_surface commits, SHM / dmabuf buffers and outputs
+
+use super::*;
+
+impl CompositorHandler for AppState {
+    fn compositor_state(&mut self) -> &mut CompositorState {
+        &mut self.compositor_state
+    }
+
+    fn client_compositor_state<'a>(&self, client: &'a Client) -> &'a CompositorClientState {
+        &client.get_data::<ClientState>().unwrap().compositor_state
+    }
+
+    /// wl_compositor v6 (nested compositors such as Hyprland's backend bind exactly 6): v6
+    /// clients take their buffer scale from `preferred_buffer_scale`, not the output's
+    fn new_surface(&mut self, surface: &WlSurface) {
+        self.send_preferred_scale(surface);
+    }
+
+    fn commit(&mut self, surface: &WlSurface) {
+        log::trace!("Surface commit: {:?}", surface.id());
+        // (cheap: only sent when it differs; picks up an output scale change on the next commit)
+        self.send_preferred_scale(surface);
+        // Only commits that can change what is on screen cost a frame: hidden shell panels
+        // (Control Center, App Library, switcher) and background apps redraw for nothing.
+        let mut root = surface.clone();
+        while let Some(parent) = get_parent(&root) {
+            root = parent;
+        }
+        let is_popup = self.popup_manager.find_popup(surface).is_some();
+        let visible = is_popup
+            || self.visible_roots.is_empty()
+            || self.visible_roots.contains(&root.id());
+        let now = std::time::Instant::now();
+        if visible {
+            self.needs_redraw = true;
+        }
+        if crate::frame_probe::enabled()
+            && root == *surface
+            && self.space.elements().any(|w| {
+                window_shell_role(w) == ShellRole::Home && w.wl_surface().is_some_and(|s| *s == *surface)
+            })
+        {
+            crate::frame_probe::home_commit();
+        }
+
+        
+        // First, call the buffer handler
+        smithay::backend::renderer::utils::on_commit_buffer_handler::<Self>(surface);
+        // a window on the nested desktop: its frame goes there
+        if !self.forwarded.is_empty() {
+            crate::forward_host::on_commit(self, surface);
+        }
+        // Schedule follow-up re-imports of this surface's (unfenced) dma-buf copy — also for
+        // hidden panels (switcher labels, shade, drawer), so the first frame that shows them
+        // isn't a stale/partial copy. Hidden ones don't request redraws (refresh_recent_imports).
+        // SHM buffers are complete at commit: re-importing them only re-uploads the same pixels.
+        let is_dmabuf = smithay::backend::renderer::utils::with_renderer_surface_state(surface, |st| {
+            st.buffer()
+                .map(|b| matches!(smithay::backend::renderer::buffer_type(b), Some(smithay::backend::renderer::BufferType::Dma)))
+        })
+        .flatten()
+        .unwrap_or(false);
+        // The ~0.9 s settle re-render tail (lib.rs) is only needed for dma-buf copies too: an
+        // SHM client committing a few times a second kept it running forever (~10 % CPU)
+        if is_dmabuf && visible {
+            self.last_commit = now;
+        }
+        if is_dmabuf {
+            self.surface_born.entry(surface.id()).or_insert(now);
+            if let Some(entry) = self.recent_commits.iter_mut().find(|(s, _, _)| s == surface) {
+                entry.1 = now;
+                entry.2 = 0;
+            } else {
+                self.recent_commits.push((surface.clone(), now, 0));
+            }
+        }
+        if let Some(pid) = self.open_pending {
+            let is_it = self
+                .find_app_window(pid)
+                .and_then(|w| w.wl_surface().map(|s| s.into_owned()))
+                .map(|s| &s == surface)
+                .unwrap_or(true);
+            let has_buf = smithay::backend::renderer::utils::with_renderer_surface_state(surface, |st| {
+                st.buffer().is_some()
+            })
+            .unwrap_or(false);
+            if self.active_app != Some(pid) {
+                self.open_pending = None;
+            } else if is_it && (has_buf || self.find_app_window(pid).is_none()) {
+                self.open_pending = None;
+                // A launch card still growing: the app takes over its zoom where it is (same
+                // spring, same pace); a full-size card: the app fades in over it
+                if let Some(c) = self.launch_card.as_ref() {
+                    if c.grow.value < 0.97 && !crate::hardware_bridge::reduce_motion() {
+                        self.launch_origin = Some(c.origin);
+                        self.launch_origin_active = true;
+                        self.open_over_splash = false;
+                        self.anims.app_open = Spring { value: c.grow.value, velocity: c.grow.velocity, target: 1.0 };
+                    } else {
+                        self.launch_origin_active = false;
+                        self.open_over_splash = true;
+                    }
+                }
+                // The shell's launch screen grows out of the icon in 0.32 s: an app slower than
+                // that replaces the (full-screen) launch screen in place instead of zooming again
+                else if self.launch_origin_active
+                    && self
+                        .launch_origin_at
+                        .map(|t| t.elapsed() > std::time::Duration::from_millis(250))
+                        .unwrap_or(false)
+                {
+                    self.launch_origin_active = false;
+                    self.open_over_splash = true;
+                }
+                self.anims.app_open.target = 1.0;
+                self.needs_redraw = true;
+            }
+        }
+        {
+            use std::sync::Mutex;
+            static SEEN: once_cell::sync::Lazy<Mutex<std::collections::HashSet<u32>>> =
+                once_cell::sync::Lazy::new(|| Mutex::new(std::collections::HashSet::new()));
+            let key = surface.id().protocol_id();
+            if let Ok(mut seen) = SEEN.lock() {
+                if !seen.contains(&key) {
+                    let sub = get_parent(surface).is_some();
+                    let bscale = with_states(surface, |states| {
+                        states.cached_state.get::<smithay::wayland::compositor::SurfaceAttributes>().current().buffer_scale
+                    });
+                    let info = smithay::backend::renderer::utils::with_renderer_surface_state(surface, |st| {
+                        st.buffer().map(|b| {
+                            format!(
+                                "{:?} size={:?} buffer_scale={} subsurface={}",
+                                smithay::backend::renderer::buffer_type(b),
+                                st.buffer_size(),
+                                bscale,
+                                sub
+                            )
+                        })
+                    })
+                    .flatten();
+                    if let Some(info) = info {
+                        seen.insert(key);
+                        log::info!("Surface {} first buffer: {}", key, info);
+                    }
+                }
+            }
+        }
+        
+        // Handle subsurface sync - walk up to root and refresh
+        if !is_sync_subsurface(surface) {
+            let mut root = surface.clone();
+            while let Some(parent) = get_parent(&root) {
+                root = parent;
+            }
+            // Refresh the window if it exists
+            if let Some(window) = self.space.elements()
+                .find(|w| w.wl_surface().map(|s| *s == root).unwrap_or(false))
+                .cloned()
+            {
+                window.on_commit();
+                // The shell's Home redrew without the Android frame: stop drawing the app now
+                // (hiding earlier would flash the empty frame for a frame)
+                // The shell's full-size launch screen is in this Home frame: the card can go
+                if window_shell_role(&window) == ShellRole::Home {
+                    if let Some(c) = self.launch_card.as_mut() {
+                        c.home_frame = Some(now);
+                    }
+                }
+                if self.android_hide_pending && window_shell_role(&window) == ShellRole::Home {
+                    self.android_hide_pending = false;
+                    self.android_visible = false;
+                    // (fields, not android_stop_now: `self.space` is borrowed here)
+                    if std::mem::take(&mut self.android_stop_pending) {
+                        if let Some(s) = self.android.take() {
+                            self.android_touch = None;
+                            self.android_touch2 = None;
+                            self.dropped_snapshots.push(s.gid());
+                        }
+                    }
+                }
+                if self.active_app == Some(window_protocol_id(&window)) {
+                    self.active_app_commit = now;
+                }
+            }
+        }
+        
+        // Handle toplevel role sync & initial configure
+        self.sync_window_role(surface);
+        let found = self.space.elements()
+            .find(|w| w.wl_surface().map(|s| &*s == surface).unwrap_or(false))
+            .cloned();
+        if let Some(window) = found {
+            let initial_configure_sent = with_states(surface, |states| {
+                states.data_map.get::<XdgToplevelSurfaceData>()
+                    .map(|d| d.lock().unwrap().initial_configure_sent)
+                    .unwrap_or(true)
+            });
+            
+            if !initial_configure_sent {
+                window.toplevel().unwrap().send_configure();
+            } else {
+                self.update_window_scale(&window);
+            }
+        }
+
+        // Handle layer surface commits
+        {
+            let mut layer_map = layer_map_for_output(&self.output);
+            if let Some(layer) = layer_map
+                .layer_for_surface(surface, smithay::desktop::WindowSurfaceType::TOPLEVEL)
+                .cloned()
+            {
+                let initial_configure_sent = with_states(surface, |states| {
+                    states
+                        .data_map
+                        .get::<LayerSurfaceData>()
+                        .map(|d| d.lock().unwrap().initial_configure_sent)
+                        .unwrap_or(true)
+                });
+                layer_map.arrange();
+                if !initial_configure_sent {
+                    layer.layer_surface().send_configure();
+                }
+            }
+        }
+
+        // Handle popup commits
+        self.popup_manager.commit(surface);
+        if let Some(popup) = self.popup_manager.find_popup(surface) {
+            match popup {
+                PopupKind::Xdg(ref xdg) => {
+                    if !xdg.is_initial_configure_sent() {
+                        log::info!("Sending initial configure for popup in commit");
+                        xdg.send_configure().expect("initial configure failed");
+                    }
+                    
+                    // Log popup state
+                    let has_buffer = smithay::backend::renderer::utils::with_renderer_surface_state(
+                        surface,
+                        |state| state.buffer().is_some()
+                    ).unwrap_or(false);
+                    log::info!("Popup committed, has_buffer={}", has_buffer);
+                }
+                PopupKind::InputMethod(_) => {}
+            }
+        }
+    }
+}
+
+impl ShmHandler for AppState {
+    fn shm_state(&self) -> &ShmState {
+        &self.shm_state
+    }
+}
+
+impl OutputHandler for AppState {}
+
+impl BufferHandler for AppState {
+    fn buffer_destroyed(&mut self, _buffer: &wl_buffer::WlBuffer) {}
+}
+
+impl DmabufHandler for AppState {
+    fn dmabuf_state(&mut self) -> &mut DmabufState {
+        &mut self.dmabuf_state
+    }
+
+    fn dmabuf_imported(
+        &mut self,
+        _global: &DmabufGlobal,
+        dmabuf: Dmabuf,
+        notifier: ImportNotifier,
+    ) {
+        log::trace!(
+            "Dmabuf imported: {:?} format={:?}",
+            dmabuf.size(),
+            dmabuf.format()
+        );
+        let _ = notifier.successful::<AppState>();
+    }
+}
