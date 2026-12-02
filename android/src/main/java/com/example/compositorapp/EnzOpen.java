@@ -53,6 +53,11 @@ public class EnzOpen extends Activity {
         super.onCreate(savedInstanceState);
         final Intent intent = getIntent();
         final Context app = getApplicationContext();
+        // the app that opened a web link (a login): links back to it go to it (EnzLinks)
+        Uri referrer = getReferrer();
+        if (referrer != null && "android-app".equals(referrer.getScheme())) {
+            EnzLinks.noteSender(referrer.getHost());
+        }
         finish();
         // (copying a file can take a while: not on the main thread)
         new Thread(() -> {

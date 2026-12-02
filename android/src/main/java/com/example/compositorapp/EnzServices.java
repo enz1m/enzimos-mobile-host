@@ -158,6 +158,9 @@ public final class EnzServices {
                 case "apps":
                     out = EnzApps.handle(c, what, r);
                     break;
+                case "links":
+                    out = EnzLinks.handle(c, what, r);
+                    break;
                 case "notif":
                     out = "open".equals(what)
                             ? EnzNotificationListener.openKey(c, r.optString("key"), r.optInt("display", -1))

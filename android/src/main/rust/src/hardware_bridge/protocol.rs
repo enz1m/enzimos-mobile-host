@@ -187,6 +187,8 @@ pub enum WmCommand {
     AndroidHide,
     /// A tapped Android notification: open it on its app's display (`android_apps::open_notification`)
     AndroidNotifOpen { key: String },
+    /// A link for the Android app the shell's frame is opening (`android_apps::open_uri`)
+    AndroidOpenUri { package: String, uri: String },
     /// Close the Android app (its virtual display goes away)
     AndroidStop,
     /// Android key (KEYCODE_*) to the app, e.g. 4 = Back
@@ -558,6 +560,11 @@ pub(crate) enum BridgeCommand {
     AndroidHide,
     /// A tapped Android notification: open it on its app's display (`android_apps::open_notification`)
     AndroidNotifOpen { key: String },
+    /// A link for the Android app the shell's frame is opening (`android_apps::open_uri`)
+    AndroidOpenUri { package: String, uri: String },
+    /// A Linux app opened a link an Android app takes (phone service `org.enzim.Phone1.AndroidApps`):
+    /// the shell opens that app's frame and hands the link on (`AndroidOpenUri`)
+    OpenAndroidLink { component: String, uri: String },
     AndroidStop,
     AndroidKey { code: i32 },
 }

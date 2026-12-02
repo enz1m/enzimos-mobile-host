@@ -584,6 +584,18 @@ pub(crate) fn handle_client(
                     BridgeCommand::AndroidNotifOpen { key } => {
                         wm_send(WmCommand::AndroidNotifOpen { key }).map_err(|e| e.to_string())
                     }
+                    BridgeCommand::AndroidOpenUri { package, uri } => {
+                        wm_send(WmCommand::AndroidOpenUri { package, uri }).map_err(|e| e.to_string())
+                    }
+                    BridgeCommand::OpenAndroidLink { component, uri } => {
+                        // (one line to the shell: component, a space, the link; neither has spaces)
+                        if crate::android_apps::link_gesture_ok(&component, &uri) {
+                            send_gesture(&format!("open_android_link:{component} {uri}"));
+                            Ok(())
+                        } else {
+                            Err("not a link for an Android app".to_owned())
+                        }
+                    }
                     BridgeCommand::AndroidStop => wm_send(WmCommand::AndroidStop).map_err(|e| e.to_string()),
                     BridgeCommand::AndroidKey { code } => {
                         wm_send(WmCommand::AndroidKey(code)).map_err(|e| e.to_string())

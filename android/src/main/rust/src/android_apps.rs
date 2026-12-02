@@ -27,45 +27,90 @@ pub fn slot_of_gid(gid: u32) -> Option<u32> {
 /// Display density for Android apps on the desktop (desktop mode): more room in a window than a phone-dense display gives
 pub const DESKTOP_DPI: i32 = 240;
 
-/// A tapped Android notification waiting for its app's display: (sbn key, package, when)
-static PENDING_NOTIF: std::sync::Mutex<Option<(String, String, std::time::Instant)>> = std::sync::Mutex::new(None);
+/// What waits for an Android app's display: a tapped notification (its sbn key) or a link
+enum Pending {
+    Notification(String),
+    Link(String),
+}
+/// Waiting for its app's display: (what, package, when)
+static PENDING: std::sync::Mutex<Option<(Pending, String, std::time::Instant)>> = std::sync::Mutex::new(None);
 
-/// Send a notification's content intent onto display `display` (EnzNotificationListener.openKey)
-fn fire_notification(key: String, display: i32) {
-    let _ = std::thread::Builder::new().name("android-notif-open".into()).spawn(move || {
-        let req = serde_json::json!({ "op": "notif.open", "key": key, "display": display }).to_string();
+/// Send a notification's content intent or a link onto display `display`
+/// (EnzNotificationListener.openKey, EnzLinks.open)
+fn fire(what: Pending, package: &str, display: i32) {
+    let req = match what {
+        Pending::Notification(key) => serde_json::json!({ "op": "notif.open", "key": key, "display": display }),
+        Pending::Link(uri) => serde_json::json!({ "op": "links.open", "uri": uri, "package": package, "display": display }),
+    }
+    .to_string();
+    let _ = std::thread::Builder::new().name("android-open".into()).spawn(move || {
         match crate::hardware_bridge::service_request(&req) {
-            Ok(r) => log::info!("android: notification opened on display {display}: {r}"),
-            Err(e) => log::warn!("android: notification open failed: {e}"),
+            Ok(r) => log::info!("android: opened on display {display}: {r}"),
+            Err(e) => log::warn!("android: open on display {display} failed: {e}"),
         }
     });
 }
 
-/// A tap on an Android notification (`key` = "user|package|id|tag|uid"): opened on the app's
-/// display once its session is ready (the shell opens the frame for that app at the same time)
-pub fn open_notification(key: &str, session: Option<&Session>) {
-    let Some(pkg) = key.split('|').nth(1).filter(|p| !p.is_empty()) else { return };
+/// `what` for `pkg`: now when its session has a display, else once it has (the shell opens the
+/// frame for that app at the same time)
+fn open_on_display(what: Pending, pkg: &str, session: Option<&Session>) {
     if let Some(s) = session.filter(|s| s.package() == pkg) {
         let d = s.display.load(std::sync::atomic::Ordering::Acquire);
         if d >= 0 {
-            fire_notification(key.to_owned(), d);
+            fire(what, pkg, d);
             return;
         }
     }
-    if let Ok(mut p) = PENDING_NOTIF.lock() {
-        *p = Some((key.to_owned(), pkg.to_owned(), std::time::Instant::now()));
+    if let Ok(mut p) = PENDING.lock() {
+        *p = Some((what, pkg.to_owned(), std::time::Instant::now()));
     }
 }
 
-/// The session for `pkg` got its display: a notification tapped for it goes there now
+/// A tap on an Android notification (`key` = "user|package|id|tag|uid")
+pub fn open_notification(key: &str, session: Option<&Session>) {
+    let Some(pkg) = key.split('|').nth(1).filter(|p| !p.is_empty()) else { return };
+    open_on_display(Pending::Notification(key.to_owned()), pkg, session);
+}
+
+/// A link a Linux app opened, for Android app `package` (EnzLinks.app picked it)
+pub fn open_uri(package: &str, uri: &str, session: Option<&Session>) {
+    if !package_ok(package) || !uri_ok(uri) {
+        return;
+    }
+    open_on_display(Pending::Link(uri.to_owned()), package, session);
+}
+
+/// The session for `pkg` got its display: what was waiting for it goes there now
 fn on_ready(pkg: &str, display: i32) {
-    let due = PENDING_NOTIF.lock().ok().and_then(|mut p| match p.as_ref() {
+    let due = PENDING.lock().ok().and_then(|mut p| match p.as_ref() {
         Some((_, k, t)) if k == pkg && t.elapsed() < std::time::Duration::from_secs(20) => p.take(),
         _ => None,
     });
-    if let Some((key, _, _)) = due {
-        fire_notification(key, display);
+    if let Some((what, pkg, _)) = due {
+        fire(what, &pkg, display);
     }
+}
+
+fn package_ok(p: &str) -> bool {
+    p.len() < 200
+        && p.split('.').count() >= 2
+        && p.split('.').all(|s| !s.is_empty() && s.chars().all(|c| c.is_ascii_alphanumeric() || c == '_'))
+}
+
+/// A link for an Android app: no spaces or control characters, a scheme, bounded
+fn uri_ok(u: &str) -> bool {
+    u.len() <= 8192
+        && !u.chars().any(|c| c.is_control() || c.is_whitespace())
+        && u.split_once(':').is_some_and(|(s, _)| {
+            !s.is_empty() && s.chars().all(|c| c.is_ascii_alphanumeric() || matches!(c, '+' | '-' | '.'))
+        })
+}
+
+/// The phone service's `open_android_link` (component "pkg/activity", the link) as one gesture line
+pub fn link_gesture_ok(component: &str, uri: &str) -> bool {
+    component.split_once('/').is_some_and(|(p, a)| {
+        package_ok(p) && !a.is_empty() && a.len() < 300 && a.chars().all(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '_' | '$'))
+    }) && uri_ok(uri)
 }
 
 pub struct Session {

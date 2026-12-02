@@ -221,7 +221,7 @@ final class EnzApps {
     }
 
     /** {stdout, stderr} of a root command (the caller built it from checked parts) */
-    private static String[] root(String cmd, int timeoutSec) {
+    static String[] root(String cmd, int timeoutSec) {
         String su = "su";
         for (String cand : new String[]{"/system/bin/su", "/debug_ramdisk/su", "/sbin/su"}) {
             if (new File(cand).exists()) { su = cand; break; }
