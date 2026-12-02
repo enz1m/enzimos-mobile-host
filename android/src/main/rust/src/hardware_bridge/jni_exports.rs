@@ -52,7 +52,8 @@ pub extern "C" fn Java_com_example_compositorapp_AndroidSettingsMonitor_onAndroi
 }
 
 /// Java → shell signals (EnzSms): a text arrived / was sent ("sms_received"), another app asked
-/// to text someone ("open_messages:<number>") or to dial ("open_phone:<number>"). Only these pass.
+/// to text someone ("open_messages:<number>"), to dial ("open_phone:<number>") or to open
+/// something (EnzOpen: "open_uri:", "open_file:", "open_clock:"). Only these pass.
 #[no_mangle]
 pub extern "C" fn Java_com_example_compositorapp_CompositorActivity_onShellGesture(
     mut env: JNIEnv,
@@ -68,7 +69,19 @@ pub extern "C" fn Java_com_example_compositorapp_CompositorActivity_onShellGestu
             .unwrap_or(false)
         || g.strip_prefix("open_messages:").or_else(|| g.strip_prefix("open_phone:"))
             .map(|n| n.len() <= 32 && n.chars().all(|c| c.is_ascii_digit() || matches!(c, '+' | '*' | '#')))
-            .unwrap_or(false);
+            .unwrap_or(false)
+        // EnzOpen: what another Android app opened (a web or mail link, a file), the Clock's alarms
+        // or timer (the shell checks links and paths again before opening anything)
+        || g.strip_prefix("open_clock:").is_some_and(|t| matches!(t, "alarms" | "timer"))
+        || g.strip_prefix("open_uri:").is_some_and(|u| {
+            let l = u.to_ascii_lowercase();
+            u.len() <= 8192
+                && !u.chars().any(char::is_control)
+                && ["http://", "https://", "mailto:"].iter().any(|s| l.starts_with(s))
+        })
+        || g.strip_prefix("open_file:").is_some_and(|p| {
+            p.len() <= 4096 && p.starts_with('/') && !p.chars().any(char::is_control) && !p.contains("/../")
+        });
     if ok {
         send_gesture(&g);
     }

@@ -35,7 +35,8 @@ final class EnzApps {
     static final String[] MODULE_DISABLED = {
             "com.android.launcher3", "org.lineageos.jelly", "org.lineageos.eleven", "org.lineageos.twelve",
             "org.lineageos.glimpse", "com.android.contacts", "com.android.deskclock",
-            "com.android.calculator2", "org.lineageos.etar", "com.android.messaging", "com.android.dialer"};
+            "com.android.calculator2", "org.lineageos.etar", "org.lineageos.camelot", "com.android.messaging",
+            "com.android.dialer"};
 
     private EnzApps() {}
 

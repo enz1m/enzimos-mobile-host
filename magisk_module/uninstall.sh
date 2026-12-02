@@ -9,7 +9,7 @@ done
 # before their roles go back to them below)
 for pkg in com.android.launcher3 org.lineageos.jelly org.lineageos.eleven org.lineageos.twelve \
            org.lineageos.glimpse com.android.contacts com.android.deskclock com.android.calculator2 \
-           org.lineageos.etar com.android.dialer com.android.messaging; do
+           org.lineageos.etar org.lineageos.camelot com.android.dialer com.android.messaging; do
     pm enable "$pkg" 2>/dev/null || true
 done
 cmd package set-home-activity com.android.launcher3/.uioverrides.QuickstepLauncher 2>/dev/null || true
@@ -26,6 +26,10 @@ device_config delete privacy location_indicators_enabled 2>/dev/null || true
 # Calls: hand the Dialer role back to the stock Phone app (its call screen)
 if [ "$(cmd role get-role-holders android.app.role.DIALER 2>/dev/null | tr -d '[:space:]')" = "com.example.compositorapp" ]; then
     cmd role add-role-holder android.app.role.DIALER com.android.dialer 2>/dev/null || true
+fi
+# Links: the browser role back to the stock browser
+if [ "$(cmd role get-role-holders android.app.role.BROWSER 2>/dev/null | tr -d '[:space:]')" = "com.example.compositorapp" ]; then
+    cmd role add-role-holder android.app.role.BROWSER org.lineageos.jelly 2>/dev/null || true
 fi
 # Texts: hand the SMS role back to the stock Messaging app (else incoming texts would be dropped)
 if [ "$(cmd role get-role-holders android.app.role.SMS 2>/dev/null | tr -d '[:space:]')" = "com.example.compositorapp" ]; then

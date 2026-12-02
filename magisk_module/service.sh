@@ -94,7 +94,8 @@ cmd role add-role-holder android.app.role.DIALER com.example.compositorapp || tr
 # Runtime permissions for the in-process bridge queries (Contacts, Call log, SMS)
 for perm in READ_CONTACTS READ_CALL_LOG READ_SMS SEND_SMS RECEIVE_SMS RECEIVE_MMS RECEIVE_WAP_PUSH \
             READ_PHONE_STATE READ_PHONE_NUMBERS CALL_PHONE POST_NOTIFICATIONS BLUETOOTH_CONNECT \
-            WRITE_CONTACTS CAMERA ACCESS_FINE_LOCATION ACCESS_COARSE_LOCATION ACTIVITY_RECOGNITION RECORD_AUDIO; do
+            WRITE_CONTACTS CAMERA ACCESS_FINE_LOCATION ACCESS_COARSE_LOCATION ACTIVITY_RECOGNITION RECORD_AUDIO \
+            READ_MEDIA_IMAGES READ_MEDIA_VIDEO READ_MEDIA_AUDIO; do
     pm grant com.example.compositorapp "android.permission.$perm" 2>/dev/null || true
 done
 # Settings → SIMs: mobile data used this month (usage stats access)
@@ -108,12 +109,20 @@ if [ -z "$SMS_HOLDER" ] || [ "$SMS_HOLDER" = "com.android.messaging" ]; then
     cmd role add-role-holder android.app.role.SMS com.example.compositorapp 2>/dev/null || true
 fi
 
+# enzUI is the browser too (links from Android apps open in the Linux browser, EnzOpen): taken over
+# from nobody or the stock browser; another browser the user picked is left alone
+BROWSER_HOLDER="$(cmd role get-role-holders android.app.role.BROWSER 2>/dev/null | tr -d '[:space:]')"
+if [ -z "$BROWSER_HOLDER" ] || [ "$BROWSER_HOLDER" = "org.lineageos.jelly" ]; then
+    cmd role add-role-holder android.app.role.BROWSER com.example.compositorapp 2>/dev/null || true
+fi
+
 # Disable the stock LineageOS apps the shell replaces (100% reversible in uninstall.sh): launcher,
-# browser, gallery, music, contacts, clock, calculator, calendar. Settings, the camera, the recorder,
-# the file picker (DocumentsUI) and SIM Toolkit stay: nothing replaces them.
+# browser, gallery, music, contacts, clock, calculator, calendar, PDF viewer (what Android apps open
+# goes to the shell's and the Linux apps instead: EnzOpen). Settings, the camera, the recorder, the
+# file picker (DocumentsUI) and SIM Toolkit stay: nothing replaces them.
 for pkg in com.android.launcher3 org.lineageos.jelly org.lineageos.eleven org.lineageos.twelve \
            org.lineageos.glimpse com.android.contacts com.android.deskclock com.android.calculator2 \
-           org.lineageos.etar; do
+           org.lineageos.etar org.lineageos.camelot; do
     pm disable-user --user 0 "$pkg" 2>/dev/null || true
 done
 # the stock Messaging app only while enzUI holds the SMS role. The stock Phone app stays: Telecom's
