@@ -282,6 +282,11 @@ pub struct AppState {
     pub osk_pinch_held: bool,
     /// The last one-finger tap (no second finger during it) to wait for
     pub osk_tap_pending: bool,
+    /// The last one-finger tap's lift, and the text caret as last seen: a caret moving just after
+    /// a tap is a tap into the text, which brings a put-away keyboard back (toolkits that don't
+    /// enable the field again when it's tapped)
+    pub last_tap_at: Option<std::time::Instant>,
+    pub osk_cursor_seen: Option<(i32, i32, i32, i32)>,
     pub popup_manager: PopupManager,
     pub space: Space<Window>,
     pub output: Output,
@@ -514,6 +519,8 @@ impl AppState {
             osk_multi_touch_at: None,
             osk_pinch_held: false,
             osk_tap_pending: false,
+            last_tap_at: None,
+            osk_cursor_seen: None,
             popup_manager: PopupManager::default(),
             space,
             output,

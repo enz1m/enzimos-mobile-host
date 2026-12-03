@@ -545,6 +545,15 @@ impl WaylandCompositor {
                 }
             }
             let tapped = std::mem::take(&mut self.state.osk_tap_pending);
+            // a tap that moved the caret: the user tapped into the text (the keyboard comes back)
+            let cursor = smithay::wayland::text_input::TEXT_CONTEXT.lock().ok().and_then(|c| c.cursor);
+            let caret_moved = cursor.is_some() && cursor != self.state.osk_cursor_seen;
+            self.state.osk_cursor_seen = cursor;
+            let tapped_in_text = caret_moved
+                && self.state.last_tap_at.is_some_and(|t| t.elapsed() < std::time::Duration::from_millis(700));
+            if tapped_in_text {
+                self.state.last_tap_at = None;
+            }
             if pinch {
             } else if active && !guard {
                 self.state.text_input_deactivated_at = None;
@@ -552,9 +561,9 @@ impl WaylandCompositor {
                     self.state.osk_pinch_held = false;
                     true
                 } else if self.state.osk_need_fresh {
-                    fresh
+                    fresh || (tapped_in_text && !self.state.has_osk_mapped())
                 } else {
-                    !self.state.text_input_active || (fresh && !self.state.has_osk_mapped())
+                    !self.state.text_input_active || ((fresh || tapped_in_text) && !self.state.has_osk_mapped())
                 };
                 if show && self.text_input_focus_visible() {
                     self.state.text_input_active = true;
@@ -789,8 +798,16 @@ impl WaylandCompositor {
     }
 
     /// A one-finger tap lifted (it went down at `down`): see `osk_pinch_held`
-    pub fn note_single_tap(&mut self, down: std::time::Instant) {
+    pub fn note_single_tap(&mut self, down: std::time::Instant, x: f64, y: f64) {
         let multi = self.state.osk_multi_touch_at.is_some_and(|at| at >= down);
+        // (only a tap in the app's area: one on the keyboard, the status bar or the nav bar
+        // isn't a tap into the text, and the caret often moves as the app resizes)
+        let _ = x;
+        let (pos, size) = self.state.geometry_for_role(crate::compositor::ShellRole::App);
+        let in_app = y >= pos.1 as f64 && y < (pos.1 + size.1) as f64;
+        if !multi && in_app {
+            self.state.last_tap_at = Some(std::time::Instant::now());
+        }
         if !multi && self.state.osk_pinch_held {
             self.state.osk_tap_pending = true;
         }

@@ -583,7 +583,7 @@ pub(super) const BACK_EDGE: f64 = 16.0;
                         if prev == ActiveGesture::None
                             && start.is_some_and(|(_, sx, sy)| (x - sx).hypot(y - sy) <= TOUCH_SLOP)
                         {
-                            compositor.note_single_tap(gestures.down_time);
+                            compositor.note_single_tap(gestures.down_time, x, y);
                         }
                         match prev {
                             ActiveGesture::None => {
