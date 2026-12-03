@@ -170,7 +170,7 @@ fn notification_items() -> Vec<NotificationItem> {
             title: n.title,
             text: n.text,
             clearable: true,
-            pkg: String::new(), app_label: String::new(), channel: String::new(), channel_name: String::new(), importance: 0, has_intent: true,
+            pkg: String::new(), app_label: String::new(), channel: String::new(), channel_name: String::new(), importance: 0, has_intent: true, actions: Vec::new(),
         })
         .collect()
 }

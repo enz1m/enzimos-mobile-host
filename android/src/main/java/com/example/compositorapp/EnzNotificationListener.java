@@ -2,6 +2,7 @@ package com.example.compositorapp;
 
 import android.app.Notification;
 import android.app.role.RoleManager;
+import android.content.Intent;
 import android.content.pm.ApplicationInfo;
 import android.content.pm.PackageManager;
 import android.os.Bundle;
@@ -141,6 +142,23 @@ public class EnzNotificationListener extends NotificationListenerService {
                     obj.put("has_intent", n.contentIntent != null);
                     String chId = n.getChannelId();
                     obj.put("channel", chId != null ? chId : "");
+                    // its buttons (Reply, Mark as read …): a reply one takes text (RemoteInput)
+                    if (n.actions != null) {
+                        JSONArray acts = new JSONArray();
+                        for (int ai = 0; ai < n.actions.length && acts.length() < 3; ai++) {
+                            Notification.Action a = n.actions[ai];
+                            if (a == null || a.title == null || a.actionIntent == null) continue;
+                            JSONObject ao = new JSONObject();
+                            ao.put("index", ai);
+                            ao.put("title", a.title.toString());
+                            android.app.RemoteInput[] ris = a.getRemoteInputs();
+                            boolean reply = false;
+                            if (ris != null) for (android.app.RemoteInput ri : ris) reply |= ri.getAllowFreeFormInput();
+                            ao.put("reply", reply);
+                            acts.put(ao);
+                        }
+                        if (acts.length() > 0) obj.put("actions", acts);
+                    }
                     if (ranking != null && ranking.getRanking(sbn.getKey(), rk)) {
                         obj.put("importance", rk.getImportance());
                         android.app.NotificationChannel ch = rk.getChannel();
@@ -206,6 +224,37 @@ public class EnzNotificationListener extends NotificationListenerService {
         org.json.JSONObject o = EnzServices.ok();
         o.put("package", sbn.getPackageName());
         return o;
+    }
+
+    /**
+     * One of an Android notification's buttons, from the shell: its intent sent, with `text` as
+     * the answer of a reply button (RemoteInput), as Android's own shade does
+     */
+    static org.json.JSONObject actionKey(android.content.Context c, String key, int index, String text) throws Exception {
+        EnzNotificationListener inst = sInstance;
+        if (inst == null || key == null || key.isEmpty()) return EnzServices.fail("notification listener not running");
+        android.service.notification.StatusBarNotification[] a = inst.getActiveNotifications(new String[]{key});
+        if (a == null || a.length == 0) return EnzServices.fail("notification is gone");
+        android.app.Notification n = a[0].getNotification();
+        if (n.actions == null || index < 0 || index >= n.actions.length) return EnzServices.fail("no such action");
+        android.app.Notification.Action act = n.actions[index];
+        android.app.RemoteInput[] ris = act.getRemoteInputs();
+        Intent fill = new Intent();
+        if (ris != null && ris.length > 0) {
+            if (text == null || text.trim().isEmpty()) return EnzServices.fail("empty reply");
+            Bundle results = new Bundle();
+            for (android.app.RemoteInput ri : ris) {
+                if (ri.getAllowFreeFormInput()) results.putCharSequence(ri.getResultKey(), text);
+            }
+            android.app.RemoteInput.addResultsToIntent(ris, fill, results);
+            android.app.RemoteInput.setResultsSource(fill, android.app.RemoteInput.SOURCE_FREE_FORM_INPUT);
+        }
+        android.app.ActivityOptions opts = android.app.ActivityOptions.makeBasic();
+        if (android.os.Build.VERSION.SDK_INT >= 34) {
+            opts.setPendingIntentBackgroundActivityStartMode(android.app.ActivityOptions.MODE_BACKGROUND_ACTIVITY_START_ALLOWED);
+        }
+        act.actionIntent.send(c, 0, fill, null, null, null, opts.toBundle());
+        return EnzServices.ok();
     }
 
     public static void dismissAll() {

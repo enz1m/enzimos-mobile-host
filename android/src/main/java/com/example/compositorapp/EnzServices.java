@@ -166,6 +166,8 @@ public final class EnzServices {
                 case "notif":
                     out = "open".equals(what)
                             ? EnzNotificationListener.openKey(c, r.optString("key"), r.optInt("display", -1))
+                            : "action".equals(what)
+                            ? EnzNotificationListener.actionKey(c, r.optString("key"), r.optInt("index", -1), r.optString("text", null))
                             : fail("unknown notif op " + what);
                     break;
                 default:

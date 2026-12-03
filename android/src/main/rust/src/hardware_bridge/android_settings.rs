@@ -89,7 +89,7 @@ pub(crate) fn query_notifications() -> Vec<NotificationItem> {
                     when: 0,
                     key: String::new(),
                     clearable: false,
-                    pkg: String::new(), app_label: String::new(), channel: String::new(), channel_name: String::new(), importance: 0, has_intent: true,
+                    pkg: String::new(), app_label: String::new(), channel: String::new(), channel_name: String::new(), importance: 0, has_intent: true, actions: Vec::new(),
                 });
             }
             cur_pkg = t[idx + 4..]
@@ -120,7 +120,7 @@ pub(crate) fn query_notifications() -> Vec<NotificationItem> {
             when: 0,
             key: String::new(),
             clearable: false,
-            pkg: String::new(), app_label: String::new(), channel: String::new(), channel_name: String::new(), importance: 0, has_intent: true,
+            pkg: String::new(), app_label: String::new(), channel: String::new(), channel_name: String::new(), importance: 0, has_intent: true, actions: Vec::new(),
         });
     }
     items

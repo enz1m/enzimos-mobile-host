@@ -78,6 +78,18 @@ pub struct NotificationItem {
     /// A tap has something to open (its content intent)
     #[serde(default = "default_true_intent")]
     pub has_intent: bool,
+    /// Its buttons (Reply, Mark as read …), as the listener sends them
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub actions: Vec<NotifAction>,
+}
+
+/// One of an Android notification's buttons; `reply` ones take text (RemoteInput)
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+pub struct NotifAction {
+    pub index: i32,
+    pub title: String,
+    #[serde(default)]
+    pub reply: bool,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
