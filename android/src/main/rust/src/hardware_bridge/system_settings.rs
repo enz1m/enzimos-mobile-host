@@ -50,6 +50,9 @@ const KEYS: &[(&str, &str, Kind)] = &[
     // 0 grayscale, 11 red-weak (protanomaly), 12 green-weak (deuteranomaly), 13 blue-yellow (tritanomaly)
     ("secure", "accessibility_display_daltonizer", Kind::Choice(&["0", "11", "12", "13"])),
     ("secure", "reduce_bright_colors_activated", Kind::Bool),
+    // Emergency SOS: the power button pressed five times (Android's countdown, then the call)
+    ("secure", "emergency_gesture_enabled", Kind::Bool),
+    ("secure", "emergency_gesture_sound_enabled", Kind::Bool),
 ];
 
 /// Android's own screens the pages hand flows over to: (name, how to find it). Standard intents
