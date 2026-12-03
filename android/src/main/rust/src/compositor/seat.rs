@@ -99,6 +99,8 @@ impl AppState {
         if to_desktop {
             crate::forward::send(crate::forward::Cmd::Clipboard(data.clone()));
         }
+        // the keyboard offers a fresh copy for pasting (its suggestion strip)
+        crate::hardware_bridge::send_clipboard(&data.text);
         self.clipboard.current = Some(data);
     }
 

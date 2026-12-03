@@ -382,6 +382,24 @@ pub fn send_text_context(ctx: &smithay::wayland::text_input::TextFieldContext) {
     broadcast(clients, line.as_bytes());
 }
 
+/// Text just copied (any app, Linux or Android): the keyboard offers it for pasting a little while.
+/// Only text short enough to be sent whole (a chip must never paste part of a copy).
+pub fn send_clipboard(text: &[u8]) {
+    const MAX: usize = 4096;
+    let Some(clients) = BRIDGE_CLIENTS.get() else {
+        return;
+    };
+    let Ok(text) = std::str::from_utf8(text) else {
+        return;
+    };
+    if text.trim().is_empty() || text.len() > MAX {
+        return;
+    }
+    let mut line = serde_json::json!({ "type": "clipboard", "text": text }).to_string();
+    line.push('\n');
+    broadcast(clients, line.as_bytes());
+}
+
 /// Update the open Linux app window list and broadcast to connected shell clients if changed.
 pub fn update_windows(windows: Vec<WindowInfo>) {
     let Some(state) = BRIDGE_STATE.get() else {
