@@ -117,6 +117,7 @@ public final class AndroidSettingsMonitor {
                     + ",\"ring_volume\":" + pct(am, AudioManager.STREAM_RING)
                     + ",\"alarm_volume\":" + pct(am, AudioManager.STREAM_ALARM)
                     + ",\"notification_volume\":" + pct(am, AudioManager.STREAM_NOTIFICATION)
+                    + ",\"call_volume\":" + pct(am, AudioManager.STREAM_VOICE_CALL)
                     + ",\"ringer_mode\":\"" + ringerStr + "\""
                     + ",\"dnd_enabled\":" + dnd
                     + ",\"mobile_data_enabled\":" + (data != 0)

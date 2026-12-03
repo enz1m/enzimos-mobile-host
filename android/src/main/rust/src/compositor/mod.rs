@@ -69,6 +69,8 @@ pub const SHELL_HUD_W: i32 = 64;
 pub const SHELL_HUD_H: i32 = 200;
 /// Its top, below the status bar
 pub const SHELL_HUD_TOP: i32 = 96;
+/// The opened-out HUD's width (must match phone-shell's HUD_WIDE_W)
+pub const SHELL_HUD_WIDE_W: i32 = 268;
 /// Screenshot preview (bottom left above the nav bar, above everything; must match phone-shell's
 /// preview window)
 pub const SHELL_PREVIEW_W: i32 = 88;
@@ -112,6 +114,8 @@ pub enum ShellRole {
     SwitcherLabels,
     /// Volume HUD: small, right edge, drawn and hit-tested above everything
     Hud,
+    /// The volume HUD opened out (every stream's slider side by side), like the HUD
+    HudWide,
     /// Screenshot preview: a thumbnail at the bottom left, drawn and hit-tested like the HUD
     Preview,
     /// Notification banner (heads-up) under the status bar, drawn and hit-tested like the HUD
@@ -176,6 +180,7 @@ fn window_title_role(wl_surface: &WlSurface) -> ShellRole {
                     ("phone-shell:drawer", _) | (_, "phone-shell:drawer") => ShellRole::Drawer,
                     ("phone-shell:osk", _) | (_, "phone-shell:osk") => ShellRole::Osk,
                     ("phone-shell:hud", _) | (_, "phone-shell:hud") => ShellRole::Hud,
+                    ("phone-shell:hud-wide", _) | (_, "phone-shell:hud-wide") => ShellRole::HudWide,
                     ("phone-shell:preview", _) | (_, "phone-shell:preview") => ShellRole::Preview,
                     ("phone-shell:banner", _) | (_, "phone-shell:banner") => ShellRole::Banner,
                     ("phone-shell:switcher", _) | (_, "phone-shell:switcher") => ShellRole::Switcher,
@@ -583,6 +588,7 @@ impl AppState {
             x >= rx as f64 && x < (rx + rw) as f64 && y >= ry as f64 && y < (ry + rh) as f64
         };
         (on(ShellRole::Hud) && inside(self.geometry_for_role(ShellRole::Hud)))
+            || (on(ShellRole::HudWide) && inside(self.geometry_for_role(ShellRole::HudWide)))
             || (on(ShellRole::Preview) && inside(self.geometry_for_role(ShellRole::Preview)))
             || (on(ShellRole::Banner) && inside(self.geometry_for_role(ShellRole::Banner)))
     }
@@ -629,6 +635,7 @@ impl AppState {
             ShellRole::Switcher => ((0, 0), (w, h)),
             ShellRole::SwitcherLabels => ((0, 0), (SWITCHER_LABEL_W, SWITCHER_LABEL_ROW_H * SWITCHER_LABEL_ROWS)),
             ShellRole::Hud => ((w - SHELL_HUD_W, SHELL_HUD_TOP), (SHELL_HUD_W, SHELL_HUD_H)),
+            ShellRole::HudWide => ((w - SHELL_HUD_WIDE_W, SHELL_HUD_TOP), (SHELL_HUD_WIDE_W, SHELL_HUD_H)),
             ShellRole::Banner => ((0, status_h), (w, SHELL_BANNER_H)),
             ShellRole::Preview => (
                 (SHELL_PREVIEW_MARGIN, h - SHELL_NAV_BAR_H - SHELL_PREVIEW_MARGIN - SHELL_PREVIEW_H),

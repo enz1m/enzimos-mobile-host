@@ -236,6 +236,10 @@ pub struct HardwareState {
     pub ring_volume: i32,
     pub alarm_volume: i32,
     pub notification_volume: i32,
+    /// The voice call's volume (in a call)
+    pub call_volume: i32,
+    /// The stream the volume keys changed last ("media", "ring", "call", "silenced"): the HUD's
+    pub volume_stream: String,
     pub ringer_mode: String,
     pub dnd_enabled: bool,
     pub night_light: bool,
@@ -340,6 +344,8 @@ impl Default for HardwareState {
             ring_volume: 70,
             alarm_volume: 80,
             notification_volume: 70,
+            call_volume: 70,
+            volume_stream: "media".to_owned(),
             ringer_mode: "normal".to_owned(),
             dnd_enabled: false,
             night_light: false,

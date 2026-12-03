@@ -458,6 +458,55 @@ public class CompositorActivity extends NativeActivity {
         am.setStreamVolume(stream, Math.round(pct * max / 100f), 0);
     }
 
+    /**
+     * A volume key (as Android and iOS): one step of the stream it belongs to now, returned as
+     * "stream:percent" — the call's volume during a call; while the phone rings, the ringer goes
+     * quiet ("silenced:0"); the media volume while something plays (Android or Linux sound); the
+     * ringer (and notifications) otherwise. Silent / vibrate follow the ringer at its bottom.
+     */
+    public static String volumeKey(boolean up) {
+        CompositorActivity act = sInstance;
+        if (act == null) return "";
+        android.media.AudioManager am = act.getSystemService(android.media.AudioManager.class);
+        android.telecom.TelecomManager tm = act.getSystemService(android.telecom.TelecomManager.class);
+        int mode = am.getMode();
+        boolean ringing = mode == android.media.AudioManager.MODE_RINGTONE || EnzInCallService.isRinging();
+        if (ringing) {
+            try { tm.silenceRinger(); } catch (Exception e) { Log.w(TAG, "silence: " + e); }
+            return "silenced:0";
+        }
+        String name;
+        int stream;
+        if (mode == android.media.AudioManager.MODE_IN_CALL || mode == android.media.AudioManager.MODE_IN_COMMUNICATION
+                || EnzInCallService.hasCall()) {
+            name = "call";
+            stream = android.media.AudioManager.STREAM_VOICE_CALL;
+        } else if (am.isMusicActive()) {
+            name = "media";
+            stream = android.media.AudioManager.STREAM_MUSIC;
+        } else {
+            name = "ring";
+            stream = android.media.AudioManager.STREAM_RING;
+        }
+        int dir = up ? android.media.AudioManager.ADJUST_RAISE : android.media.AudioManager.ADJUST_LOWER;
+        try {
+            am.adjustStreamVolume(stream, dir, 0);
+        } catch (SecurityException e) {
+            // (Do Not Disturb forbids turning the ringer to silent from here: the step stays)
+            Log.w(TAG, "volume: " + e);
+        }
+        return name + ":" + streamPct(am, stream);
+    }
+
+    public static String volumeKeyUp() { return volumeKey(true); }
+
+    public static String volumeKeyDown() { return volumeKey(false); }
+
+    private static int streamPct(android.media.AudioManager am, int stream) {
+        int max = am.getStreamMaxVolume(stream);
+        return max <= 0 ? 0 : Math.round(am.getStreamVolume(stream) * 100f / max);
+    }
+
     // ---- Android apps inside the shell (VdHelper / VdBridge) ----
 
     /** Path of our APK (the root helper runs VdHelper from it via app_process) */
@@ -733,6 +782,8 @@ public class CompositorActivity extends NativeActivity {
         super.onCreate(savedInstanceState);
         handleSendTo(getIntent());
         sInstance = this;
+        // enzUI's sound set as the phone's defaults, Android's system sounds off (once per phone)
+        EnzSounds.applyDefaults(getApplicationContext());
         Log.i(TAG, "CompositorActivity onCreate");
         EnzMissedCalls.restore(getApplicationContext());
         blackenAndroidLockWallpaper();

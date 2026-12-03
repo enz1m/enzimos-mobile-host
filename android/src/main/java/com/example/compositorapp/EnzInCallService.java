@@ -516,6 +516,12 @@ public class EnzInCallService extends InCallService {
     // ---- Static controls invoked from hardware_bridge.rs via JNI ----
 
     /** A Telecom call is on the call screen */
+    /** A Telecom call ringing now */
+    static boolean isRinging() {
+        Call c = sCurrentCall;
+        return c != null && c.getState() == Call.STATE_RINGING;
+    }
+
     static boolean hasCall() {
         return sCurrentCall != null;
     }

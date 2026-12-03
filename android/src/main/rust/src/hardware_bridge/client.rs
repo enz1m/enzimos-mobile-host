@@ -234,6 +234,7 @@ pub(crate) fn handle_client(
                             "ring" => (2, 7),
                             "alarm" => (4, 7),
                             "notification" => (5, 7),
+                            "call" => (0, 5),
                             _ => (3, 15), // media
                         };
                         // Its own volume (the user changes it apart from the ringtone): unlink it
@@ -257,6 +258,7 @@ pub(crate) fn handle_client(
                                 "ring" => st.ring_volume = lvl,
                                 "alarm" => st.alarm_volume = lvl,
                                 "notification" => st.notification_volume = lvl,
+                                "call" => st.call_volume = lvl,
                                 _ => st.media_volume = lvl,
                             }
                             broadcast_state(&st, &clients);

@@ -152,7 +152,7 @@ impl SurfaceManager {
             return Some(hit);
         }
         for w in state.space.elements() {
-            if matches!(window_shell_role(w), ShellRole::Hud | ShellRole::Preview | ShellRole::Banner) {
+            if matches!(window_shell_role(w), ShellRole::Hud | ShellRole::HudWide | ShellRole::Preview | ShellRole::Banner) {
                 if let Some(hit) = Self::hit_test_window(state, w, x, y) {
                     return Some(hit);
                 }

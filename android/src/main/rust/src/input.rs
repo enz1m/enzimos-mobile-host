@@ -46,7 +46,7 @@ impl InputHandler {
                 .map(|w| {
                     matches!(
                         window_shell_role(w),
-                        ShellRole::StatusBar | ShellRole::NavBar | ShellRole::Osk | ShellRole::Hud | ShellRole::Preview | ShellRole::Banner
+                        ShellRole::StatusBar | ShellRole::NavBar | ShellRole::Osk | ShellRole::Hud | ShellRole::HudWide | ShellRole::Preview | ShellRole::Banner
                     )
                 })
                 .unwrap_or(false);

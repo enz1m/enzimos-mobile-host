@@ -26,6 +26,7 @@ pub extern "C" fn Java_com_example_compositorapp_AndroidSettingsMonitor_onAndroi
         st.ring_volume = int("ring_volume", st.ring_volume);
         st.alarm_volume = int("alarm_volume", st.alarm_volume);
         st.notification_volume = int("notification_volume", st.notification_volume);
+        st.call_volume = int("call_volume", st.call_volume);
         st.screen_timeout_sec = int("screen_timeout_sec", st.screen_timeout_sec);
         if let Some(r) = v["ringer_mode"].as_str() {
             st.ringer_mode = r.to_owned();

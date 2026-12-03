@@ -454,21 +454,29 @@ pub fn request_screenshot() {
 }
 
 /// Hardware volume key: step the media volume, show the shell's volume HUD
+/// A volume key: one step of the stream it belongs to now (CompositorActivity.volumeKey: the call,
+/// the media playing, else the ringer; a ringing phone goes quiet), shown on the HUD
 pub fn volume_key(delta_percent: i32) {
-    let mut new_lvl = 50;
-    if let (Some(state), Some(clients)) = (BRIDGE_STATE.get(), BRIDGE_CLIENTS.get()) {
-        if let Ok(mut st) = state.lock() {
-            new_lvl = (st.media_volume + delta_percent).clamp(0, 100);
-            st.media_volume = new_lvl;
-            broadcast_state(&st, clients);
-        }
-    }
-    send_gesture("volume_hud");
-    // Apply hardware volume asynchronously so key dispatch stays instant
+    // (off the key dispatch: AudioManager can take a moment)
     std::thread::spawn(move || {
-        if call_activity_static_int("setStreamVolumePct", 3 * 1000 + new_lvl).is_err() {
-            let idx = (new_lvl * 15 + 50) / 100;
-            let _ = run_su(&format!("cmd media_session volume --stream 3 --set {idx}"));
+        let method = if delta_percent > 0 { "volumeKeyUp" } else { "volumeKeyDown" };
+        let Ok(res) = call_activity_static_string(method) else { return };
+        let Some((stream, pct)) = res.split_once(':') else { return };
+        let pct: i32 = pct.parse().unwrap_or(0);
+        if let (Some(state), Some(clients)) = (BRIDGE_STATE.get(), BRIDGE_CLIENTS.get()) {
+            if let Ok(mut st) = state.lock() {
+                match stream {
+                    "media" => st.media_volume = pct,
+                    "ring" => st.ring_volume = pct,
+                    "call" => st.call_volume = pct,
+                    _ => {}
+                }
+                st.volume_stream = stream.to_owned();
+                broadcast_state(&st, clients);
+            }
+        }
+        if stream != "silenced" {
+            send_gesture("volume_hud");
         }
     });
 }
@@ -663,6 +671,7 @@ pub fn start() {
                                 st.ring_volume = snap.ring_volume;
                                 st.alarm_volume = snap.alarm_volume;
                                 st.notification_volume = snap.notification_volume;
+                                st.call_volume = snap.call_volume;
                                 st.ringer_mode = snap.ringer_mode.clone();
                                 st.dnd_enabled = snap.dnd_enabled;
                                 st.mobile_data_enabled = snap.mobile_data_enabled;
