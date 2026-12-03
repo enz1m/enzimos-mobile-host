@@ -298,6 +298,8 @@ impl WaylandCompositor {
                 }
                 WmCommand::OskSlide(up) => {
                     self.state.anims.osk.target = if up { 1.0 } else { 0.0 };
+                    // apps take the keyboard's room back as it slides away (and give it up again)
+                    self.state.relayout_app_windows();
                 }
                 WmCommand::DrawerClose => {
                     self.state.anims.drawer_dragging = false;

@@ -127,6 +127,9 @@ impl WaylandCompositor {
             // hold at 0 until the keyboard's first frame (see osk_has_buffer)
             self.state.anims.osk.value = 0.0;
             self.state.anims.osk.velocity = 0.0;
+        } else if self.state.anims.osk.target < 0.5 {
+            // going away: a softer spring (the keyboard is seen sliding down, not just gone)
+            self.state.anims.osk.step(dt, 300.0, 35.0);
         } else {
             self.state.anims.osk.step(dt, 560.0, 40.0);
         }

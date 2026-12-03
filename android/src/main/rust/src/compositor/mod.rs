@@ -620,7 +620,8 @@ impl AppState {
     pub fn geometry_for_role(&self, role: ShellRole) -> ((i32, i32), (i32, i32)) {
         let (w, h) = self.screen_size;
         let status_h = effective_status_bar_h();
-        let osk_h = if self.has_osk_mapped() { SHELL_OSK_H } else { 0 };
+        // (a keyboard sliding away no longer takes room: apps grow under it as it leaves)
+        let osk_h = if self.has_osk_mapped() && self.anims.osk.target > 0.5 { SHELL_OSK_H } else { 0 };
         // The keyboard sits above the nav bar's strip, so with it open apps stop above both
         let bottom = if osk_h > 0 { SHELL_NAV_BAR_H + osk_h } else { app_bottom_inset() };
         let app_h = (h - status_h - bottom).max(160);
