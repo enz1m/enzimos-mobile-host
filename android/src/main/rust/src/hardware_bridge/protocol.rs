@@ -479,6 +479,8 @@ pub(crate) enum BridgeCommand {
     InputReplace { delete: u32, text: String },
     /// The keyboard opened: send the focused field's `text_context` now
     RequestTextContext,
+    /// Keep the screen on (an app playing a video asked the shell), or let it time out again
+    KeepScreenOn { on: bool },
     ShadeOpen,
     ShadeClose,
     DrawerOpen,

@@ -515,6 +515,25 @@ public class CompositorActivity extends NativeActivity {
         return act != null ? act.getPackageCodePath() : "";
     }
 
+    private static volatile boolean sKeepScreenOn;
+
+    /**
+     * An app asked for the screen to stay on (a video playing: the ScreenSaver / Inhibit
+     * interfaces the shell answers); desktop mode keeps it on by its own
+     */
+    public static void setKeepScreenOn(boolean on) {
+        sKeepScreenOn = on;
+        CompositorActivity act = sInstance;
+        if (act == null) return;
+        act.runOnUiThread(() -> {
+            if (on) {
+                act.getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+            } else if (!sDesktopMode) {
+                act.getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+            }
+        });
+    }
+
     /**
      * Desktop mode (the shell is on a DisplayLink dock's monitor): the panel stays on, dimmed
      * low, and shows a quiet card. Returns that card as RGBA pixels (pw×ph), or null when off.
@@ -532,7 +551,7 @@ public class CompositorActivity extends NativeActivity {
                     act.getWindow().getDecorView().requestPointerCapture();
                 } else {
                     act.getWindow().getDecorView().releasePointerCapture();
-                    act.getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+                    if (!sKeepScreenOn) act.getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
                     lp.screenBrightness = WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_NONE;
                 }
                 act.getWindow().setAttributes(lp);
