@@ -544,6 +544,9 @@ pub(crate) enum BridgeCommand {
     LockFrameReady,
     /// Slide the keyboard away (the shell closes it after) / back up
     OskSlide { up: bool },
+    /// Text the shell copies (a notification's one-time code): the compositor's clipboard, as a
+    /// copy in an app would be (the shell's panels hold no keyboard focus to set it themselves)
+    SetClipboard { text: String },
     /// Screen off / on iris animations
     SetScreenAnim { off: bool, on: bool },
     RequestBiometricAuth,

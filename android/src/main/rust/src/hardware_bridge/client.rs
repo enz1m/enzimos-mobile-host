@@ -476,6 +476,8 @@ pub(crate) fn handle_client(
                         .map_err(|e| e.to_string()),
                     BridgeCommand::OskSlide { up } => wm_send(WmCommand::OskSlide(up))
                         .map_err(|e| e.to_string()),
+                    BridgeCommand::SetClipboard { text } => wm_send(WmCommand::SetClipboardText(text))
+                        .map_err(|e| e.to_string()),
                     BridgeCommand::SetHomeExclusions { rects } => wm_send(WmCommand::SetHomeExclusions(rects))
                         .map_err(|e| e.to_string()),
                     BridgeCommand::SetShadeDismissFrom { y, tabs } => wm_send(WmCommand::SetShadeDismissFrom(y, tabs)).map_err(|e| e.to_string()),
