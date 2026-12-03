@@ -442,9 +442,47 @@ public class EnzInCallService extends InCallService {
     }
 
     /** Phone services: calls.list / calls.hold {hold} / calls.swap / calls.merge */
+    /** Numbers that reach emergency services nearly everywhere: used when Android can't say */
+    private static final java.util.Set<String> EMERGENCY_FALLBACK = new java.util.HashSet<>(java.util.Arrays.asList(
+            "112", "911", "999", "000", "110", "119", "118", "08", "100", "101", "102", "108", "15", "17", "18",
+            "113", "115", "117", "120", "122", "190", "192", "193", "197", "1122", "106", "102"));
+
+    /** Whether `number` is an emergency number (Android's view: the SIM's, network's and country's
+     * numbers; the fallback list when it can't tell) */
+    static boolean isEmergency(Context c, String number) {
+        String n = number == null ? "" : number.replaceAll("[^0-9+*#]", "");
+        if (n.isEmpty()) return false;
+        try {
+            TelephonyManager tm = c.getSystemService(TelephonyManager.class);
+            if (tm != null && Build.VERSION.SDK_INT >= 29 && tm.isEmergencyNumber(n)) return true;
+        } catch (Exception e) {
+            Log.w(TAG, "isEmergencyNumber: " + e);
+        }
+        return EMERGENCY_FALLBACK.contains(n);
+    }
+
     static JSONObject handle(String what, JSONObject r) throws Exception {
         EnzInCallService svc = sService;
         switch (what) {
+            case "is_emergency": {
+                Context c = EnzServices.ctx();
+                if (c == null) return EnzServices.fail("not ready");
+                JSONObject o = EnzServices.ok();
+                o.put("emergency", isEmergency(c, r.optString("number")));
+                return o;
+            }
+            case "emergency_dial": {
+                // the lock screen's emergency keypad: an emergency number only, nothing else
+                Context c = EnzServices.ctx();
+                if (c == null) return EnzServices.fail("not ready");
+                String n = r.optString("number").replaceAll("[^0-9+*#]", "");
+                if (!isEmergency(c, n)) return EnzServices.fail("not an emergency number");
+                TelecomManager tm = c.getSystemService(TelecomManager.class);
+                if (tm == null) return EnzServices.fail("no telecom");
+                Log.i(TAG, "emergency call from the lock screen");
+                tm.placeCall(Uri.fromParts("tel", n, null), new android.os.Bundle());
+                return EnzServices.ok();
+            }
             case "seen": {
                 // the Phone app showed Recents: missed calls are seen (clears the notification)
                 Context c = EnzServices.ctx();
