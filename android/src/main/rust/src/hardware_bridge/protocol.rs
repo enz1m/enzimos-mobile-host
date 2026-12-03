@@ -157,6 +157,9 @@ pub enum WmCommand {
     /// Text the keyboard types as text (emoji, accented letters): committed to the focused
     /// app's active text field (text-input-v3), which key codes cannot spell
     CommitText(String),
+    /// The keyboard replaces the word before the cursor (autocorrect, a suggestion): `delete`
+    /// characters back with Backspace (every toolkit takes it), then `text` committed
+    ReplaceText { delete: u32, text: String },
     ShadeOpen,
     ShadeClose,
     DrawerOpen,
@@ -472,6 +475,10 @@ pub(crate) enum BridgeCommand {
     InputKey { keycode: u32, #[serde(default)] shift: bool },
     /// Type `text` into the focused app's text field (see `WmCommand::CommitText`)
     InputText { text: String },
+    /// Replace the `delete` characters before the cursor with `text` (see `WmCommand::ReplaceText`)
+    InputReplace { delete: u32, text: String },
+    /// The keyboard opened: send the focused field's `text_context` now
+    RequestTextContext,
     ShadeOpen,
     ShadeClose,
     DrawerOpen,

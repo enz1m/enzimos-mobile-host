@@ -763,7 +763,7 @@ checksum = "67b1b7a3b5fe4f1376887184045fcf45c69e92af734b7aaddc05fb777b6fbd03"
 [[package]]
 name = "smithay"
 version = "0.7.0"
-source = "git+https://github.com/enz1m/enzim-smithay.git?rev=0ee2ebe58df0656474e2d21a2a4bc081a21807d0#0ee2ebe58df0656474e2d21a2a4bc081a21807d0"
+source = "git+https://github.com/enz1m/enzim-smithay.git?rev=fdd2eb54dbac5b5610d33813e61c3c40aba4a415#fdd2eb54dbac5b5610d33813e61c3c40aba4a415"
 dependencies = [
  "appendlist",
  "atomic_float",

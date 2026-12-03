@@ -443,6 +443,14 @@ pub(crate) fn handle_client(
                         .map_err(|e| e.to_string()),
                     BridgeCommand::InputText { text } => wm_send(WmCommand::CommitText(text))
                         .map_err(|e| e.to_string()),
+                    BridgeCommand::RequestTextContext => {
+                        let ctx = smithay::wayland::text_input::TEXT_CONTEXT.lock().map(|c| c.clone()).unwrap_or_default();
+                        super::send_text_context(&ctx);
+                        Ok(())
+                    }
+                    BridgeCommand::InputReplace { delete, text } => {
+                        wm_send(WmCommand::ReplaceText { delete: delete.min(64), text }).map_err(|e| e.to_string())
+                    }
                     BridgeCommand::Screenshot => {
                         request_screenshot();
                         Ok(())

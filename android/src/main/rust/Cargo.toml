@@ -11,7 +11,7 @@ crate-type = ["cdylib"]
 android-activity = { version = "0.6", features = ["native-activity"] }
 
 # Smithay for Wayland compositor (direct EGL/GLES rendering to ANativeWindow)
-smithay = { git = "https://github.com/enz1m/enzim-smithay.git", rev = "0ee2ebe58df0656474e2d21a2a4bc081a21807d0", default-features = false, features = ["backend_egl", "wayland_frontend", "renderer_gl", "desktop"] }
+smithay = { git = "https://github.com/enz1m/enzim-smithay.git", rev = "fdd2eb54dbac5b5610d33813e61c3c40aba4a415", default-features = false, features = ["backend_egl", "wayland_frontend", "renderer_gl", "desktop"] }
 
 log = "0.4"
 android_logger = "0.14"

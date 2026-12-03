@@ -265,6 +265,23 @@ impl WaylandCompositor {
                         log::info!("WM: text for a field without text-input dropped");
                     }
                 }
+                WmCommand::ReplaceText { delete, text } => {
+                    use smithay::wayland::text_input::TextInputSeat;
+                    for _ in 0..delete {
+                        self.inject_key(14, None);
+                    }
+                    if !text.is_empty() {
+                        let ti = self.state.seat.text_input();
+                        let mut sent = false;
+                        ti.with_active_text_input(|input, _| {
+                            input.commit_string(Some(text.clone()));
+                            sent = true;
+                        });
+                        if sent {
+                            ti.done(false);
+                        }
+                    }
+                }
                 WmCommand::ShadeOpen => {
                     self.state.anims.shade_dragging = false;
                     self.state.anims.shade.target = 1.0;
@@ -469,6 +486,17 @@ impl WaylandCompositor {
             }
         }
 
+        // The focused field's text and kind, for the keyboard's suggestions and capitals
+        {
+            use std::sync::atomic::{AtomicU64, Ordering};
+            static SEEN: AtomicU64 = AtomicU64::new(0);
+            let changes = smithay::wayland::text_input::TEXT_CONTEXT_CHANGES.load(Ordering::Relaxed);
+            if SEEN.swap(changes, Ordering::Relaxed) != changes {
+                let ctx = smithay::wayland::text_input::TEXT_CONTEXT.lock().map(|c| c.clone()).unwrap_or_default();
+                hardware_bridge::send_text_context(&ctx);
+            }
+        }
+
         // Sync Wayland text-input-v3 active state -> auto-show/hide OSK!
         // Debounce osk_hide by 350ms so brief GTK4 disable->enable flickers during popup
         // resize/reposition never randomly close the keyboard mid-typing.
@@ -530,6 +558,9 @@ impl WaylandCompositor {
                     self.state.text_input_active = true;
                     self.state.osk_need_fresh = false;
                     hardware_bridge::send_gesture("osk_show");
+                    // (the keyboard starts from the field as it is now: unchanged text isn't resent)
+                    let ctx = smithay::wayland::text_input::TEXT_CONTEXT.lock().map(|c| c.clone()).unwrap_or_default();
+                    hardware_bridge::send_text_context(&ctx);
                 }
             } else if self.state.text_input_active {
                 let since = *self

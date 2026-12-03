@@ -343,6 +343,45 @@ pub fn send_gesture(gesture: &str) {
     }
 }
 
+/// The focused text field for the on-screen keyboard (suggestions, capitals): the text around the
+/// cursor, trimmed, and never a password / PIN / sensitive field's text
+pub fn send_text_context(ctx: &smithay::wayland::text_input::TextFieldContext) {
+    let Some(clients) = BRIDGE_CLIENTS.get() else {
+        return;
+    };
+    let sensitive = matches!(ctx.purpose, 8 | 9) || ctx.hint & (0x80 | 0x40) != 0;
+    let (mut before, mut after, mut selection, mut has_text) = (String::new(), String::new(), false, false);
+    if let (false, Some((text, cursor, anchor))) = (sensitive, ctx.surrounding.as_ref()) {
+        let floor = |mut at: usize| {
+            at = at.min(text.len());
+            while !text.is_char_boundary(at) {
+                at -= 1;
+            }
+            at
+        };
+        let cur = floor(*cursor as usize);
+        let start = floor(cur.saturating_sub(240));
+        let end = floor(cur + 80);
+        before = text[start..cur].to_owned();
+        after = text[cur..end].to_owned();
+        selection = anchor != cursor;
+        has_text = true;
+    }
+    let msg = serde_json::json!({
+        "type": "text_context",
+        "active": ctx.active,
+        "before": before,
+        "after": after,
+        "selection": selection,
+        "has_text": has_text,
+        "purpose": ctx.purpose,
+        "hint": ctx.hint,
+    });
+    let mut line = msg.to_string();
+    line.push('\n');
+    broadcast(clients, line.as_bytes());
+}
+
 /// Update the open Linux app window list and broadcast to connected shell clients if changed.
 pub fn update_windows(windows: Vec<WindowInfo>) {
     let Some(state) = BRIDGE_STATE.get() else {
