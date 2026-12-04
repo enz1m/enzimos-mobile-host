@@ -204,6 +204,9 @@ public final class EnzServices {
                 case "hotspot":
                     out = EnzHotspot.handle(c, what, r);
                     break;
+                case "nearby":
+                    out = EnzNearby.handle(c, what, r);
+                    break;
                 case "smslater":
                     out = EnzSmsLater.handle(c, what, r);
                     break;

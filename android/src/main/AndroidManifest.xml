@@ -68,6 +68,8 @@
     <uses-permission android:name="android.permission.TETHER_PRIVILEGED" />
     <uses-permission android:name="android.permission.OVERRIDE_WIFI_CONFIG" />
     <uses-permission android:name="android.permission.BLUETOOTH_CONNECT" />
+    <!-- Quick Share (EnzNearby): the signal that wakes Android phones nearby -->
+    <uses-permission android:name="android.permission.BLUETOOTH_ADVERTISE" />
     <!-- Clock: exact alarms that wake the phone (EnzAlarms), re-armed after a reboot -->
     <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" />
     <uses-permission android:name="android.permission.USE_EXACT_ALARM" />
