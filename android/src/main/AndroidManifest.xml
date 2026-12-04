@@ -64,6 +64,9 @@
          privileged (privapp-permissions-compositorapp.xml) -->
     <uses-permission android:name="android.permission.CALL_AUDIO_INTERCEPTION" />
     <uses-permission android:name="android.permission.CAPTURE_AUDIO_OUTPUT" />
+    <!-- Hotspot (EnzHotspot): tethering and its settings; privileged -->
+    <uses-permission android:name="android.permission.TETHER_PRIVILEGED" />
+    <uses-permission android:name="android.permission.OVERRIDE_WIFI_CONFIG" />
     <uses-permission android:name="android.permission.BLUETOOTH_CONNECT" />
     <!-- Clock: exact alarms that wake the phone (EnzAlarms), re-armed after a reboot -->
     <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" />

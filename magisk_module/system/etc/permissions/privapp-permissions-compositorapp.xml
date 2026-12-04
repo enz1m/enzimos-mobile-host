@@ -11,5 +11,7 @@
         <permission name="android.permission.READ_PRIVILEGED_PHONE_STATE" />
         <permission name="android.permission.CALL_AUDIO_INTERCEPTION" />
         <permission name="android.permission.CAPTURE_AUDIO_OUTPUT" />
+        <permission name="android.permission.TETHER_PRIVILEGED" />
+        <permission name="android.permission.OVERRIDE_WIFI_CONFIG" />
     </privapp-permissions>
 </permissions>

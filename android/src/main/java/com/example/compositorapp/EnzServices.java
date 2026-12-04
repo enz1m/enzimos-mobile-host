@@ -201,6 +201,9 @@ public final class EnzServices {
                 case "media":
                     out = scanMedia(c, r);
                     break;
+                case "hotspot":
+                    out = EnzHotspot.handle(c, what, r);
+                    break;
                 case "reminder":
                     out = EnzReminders.handle(c, what, r);
                     break;
