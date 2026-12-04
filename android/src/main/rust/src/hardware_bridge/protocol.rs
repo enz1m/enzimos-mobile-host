@@ -209,6 +209,9 @@ pub enum WmCommand {
     AndroidNotifOpen { key: String },
     /// A link for the Android app the shell's frame is opening (`android_apps::open_uri`)
     AndroidOpenUri { package: String, uri: String },
+    /// Something shared with the Android app the shell's frame is opening (`android_apps::share`):
+    /// EnzShare's `share.send` request, without its display
+    AndroidShare { package: String, request: String },
     /// Close the Android app (its virtual display goes away)
     AndroidStop,
     /// Android key (KEYCODE_*) to the app, e.g. 4 = Back
@@ -615,6 +618,8 @@ pub(crate) enum BridgeCommand {
     AndroidNotifOpen { key: String },
     /// A link for the Android app the shell's frame is opening (`android_apps::open_uri`)
     AndroidOpenUri { package: String, uri: String },
+    /// Something shared with the Android app the shell's frame is opening (`android_apps::share`)
+    AndroidShare { package: String, request: String },
     /// A Linux app opened a link an Android app takes (phone service `org.enzim.Phone1.AndroidApps`):
     /// the shell opens that app's frame and hands the link on (`AndroidOpenUri`)
     OpenAndroidLink { component: String, uri: String },

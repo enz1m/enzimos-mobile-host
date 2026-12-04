@@ -376,6 +376,9 @@ impl WaylandCompositor {
                 WmCommand::AndroidOpenUri { package, uri } => {
                     crate::android_apps::open_uri(&package, &uri, self.state.android.as_ref());
                 }
+                WmCommand::AndroidShare { package, request } => {
+                    crate::android_apps::share(&package, &request, self.state.android.as_ref());
+                }
                 WmCommand::AndroidHide => {
                     self.state.android_hide_pending = self.state.android_visible;
                     self.android_release_touch();

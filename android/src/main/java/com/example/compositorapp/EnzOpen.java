@@ -101,6 +101,10 @@ public class EnzOpen extends Activity {
             openFile(ics);
             return;
         }
+        if (Intent.ACTION_SEND.equals(a) || Intent.ACTION_SEND_MULTIPLE.equals(a)) {
+            shareIn(c, i, type);
+            return;
+        }
         if (scheme.equals("http") || scheme.equals("https") || scheme.equals("mailto")) {
             CompositorActivity.shellGesture("open_uri:" + d);
             return;
@@ -113,6 +117,76 @@ public class EnzOpen extends Activity {
                 openFile(copy(c, d, type));
             }
         }
+    }
+
+    /**
+     * Shared with enzUI from an Android app's share menu: the files (copies in their own folder
+     * under /androidcache/opened, or their place in the linked folders) and the text, listed in
+     * that folder's share.json for the shell's share sheet ("share_in:<that file>")
+     */
+    private static void shareIn(Context c, Intent i, String type) throws Exception {
+        java.util.ArrayList<Uri> uris = new java.util.ArrayList<>();
+        if (Intent.ACTION_SEND_MULTIPLE.equals(i.getAction())) {
+            java.util.ArrayList<Uri> l = i.getParcelableArrayListExtra(Intent.EXTRA_STREAM, Uri.class);
+            if (l != null) uris.addAll(l);
+        } else {
+            Uri u = i.getParcelableExtra(Intent.EXTRA_STREAM, Uri.class);
+            if (u != null) uris.add(u);
+        }
+        File dir = newCopy(c, "share.json").getParentFile();
+        org.json.JSONArray files = new org.json.JSONArray();
+        for (Uri u : uris) {
+            if (files.length() >= 50) break;
+            String scheme = u.getScheme() != null ? u.getScheme().toLowerCase(Locale.ROOT) : "";
+            if (!scheme.equals("content") && !scheme.equals("file")) continue;
+            String linked = linkedPath(c, u);
+            if (linked != null) {
+                files.put(linked);
+                continue;
+            }
+            String t = c.getContentResolver().getType(u);
+            File f = copyInto(c, dir, u, t != null ? t : type);
+            files.put(SHARED_IN_CHROOT + "opened/" + dir.getName() + "/" + f.getName());
+        }
+        CharSequence text = i.getCharSequenceExtra(Intent.EXTRA_TEXT);
+        String subject = i.getStringExtra(Intent.EXTRA_SUBJECT);
+        if (files.length() == 0 && (text == null || text.length() == 0)) return;
+        JSONObject j = new JSONObject();
+        j.put("files", files);
+        j.put("text", text != null ? text.toString() : "");
+        j.put("subject", subject != null ? subject : "");
+        j.put("mime", type);
+        File manifest = new File(dir, "share.json");
+        try (OutputStream o = new FileOutputStream(manifest)) {
+            o.write(j.toString().getBytes("UTF-8"));
+        }
+        manifest.setReadable(true, false);
+        CompositorActivity.shellGesture("share_in:" + SHARED_IN_CHROOT + "opened/" + dir.getName() + "/share.json");
+    }
+
+    /** One shared stream copied into `dir` (its own name, made unique) */
+    private static File copyInto(Context c, File dir, Uri d, String type) throws Exception {
+        ContentResolver cr = c.getContentResolver();
+        String name = null;
+        try (Cursor cur = cr.query(d, new String[] {OpenableColumns.DISPLAY_NAME}, null, null, null)) {
+            if (cur != null && cur.moveToFirst()) name = cur.getString(0);
+        } catch (Exception ignored) {}
+        if (name == null || name.isEmpty()) name = d.getLastPathSegment();
+        if (name == null || name.isEmpty() || "file".equalsIgnoreCase(d.getScheme()) && name.contains("/")) {
+            String ext = android.webkit.MimeTypeMap.getSingleton().getExtensionFromMimeType(type);
+            name = "file" + (ext != null ? "." + ext : "");
+        }
+        String safe = name.replaceAll("[/\\\\\\x00-\\x1f]", "_");
+        if (safe.startsWith(".") || safe.equals("share.json")) safe = "_" + safe;
+        File f = new File(dir, safe);
+        for (int n = 2; f.exists(); n++) f = new File(dir, n + "_" + safe);
+        try (InputStream in = cr.openInputStream(d); OutputStream o = new FileOutputStream(f)) {
+            if (in == null) throw new java.io.IOException("can't read " + d);
+            byte[] buf = new byte[1 << 16];
+            for (int n; (n = in.read(buf)) > 0; ) o.write(buf, 0, n);
+        }
+        f.setReadable(true, false);
+        return f;
     }
 
     /** A file in the shared folders linked into the Linux home: its path there (null otherwise) */

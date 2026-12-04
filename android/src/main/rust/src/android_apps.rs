@@ -31,6 +31,8 @@ pub const DESKTOP_DPI: i32 = 240;
 enum Pending {
     Notification(String),
     Link(String),
+    /// EnzShare's share.send request (JSON), its display still to fill in
+    Share(serde_json::Value),
 }
 /// Waiting for its app's display: (what, package, when)
 static PENDING: std::sync::Mutex<Option<(Pending, String, std::time::Instant)>> = std::sync::Mutex::new(None);
@@ -41,6 +43,11 @@ fn fire(what: Pending, package: &str, display: i32) {
     let req = match what {
         Pending::Notification(key) => serde_json::json!({ "op": "notif.open", "key": key, "display": display }),
         Pending::Link(uri) => serde_json::json!({ "op": "links.open", "uri": uri, "package": package, "display": display }),
+        Pending::Share(mut req) => {
+            req["op"] = "share.send".into();
+            req["display"] = display.into();
+            req
+        }
     }
     .to_string();
     let _ = std::thread::Builder::new().name("android-open".into()).spawn(move || {
@@ -78,6 +85,24 @@ pub fn open_uri(package: &str, uri: &str, session: Option<&Session>) {
         return;
     }
     open_on_display(Pending::Link(uri.to_owned()), package, session);
+}
+
+/// Something shared with `package` (the shell's share sheet): EnzShare's share.send request, the
+/// component one of that package's. Only the fields share.send reads go on.
+pub fn share(package: &str, request: &str, session: Option<&Session>) {
+    let Ok(r) = serde_json::from_str::<serde_json::Value>(request) else { return };
+    let component = r["component"].as_str().unwrap_or("");
+    if !package_ok(package) || !valid_component(component) || component.split('/').next() != Some(package) {
+        return;
+    }
+    let req = serde_json::json!({
+        "component": component,
+        "files": r["files"].as_array().cloned().unwrap_or_default(),
+        "text": r["text"].as_str().unwrap_or(""),
+        "subject": r["subject"].as_str().unwrap_or(""),
+        "mime": r["mime"].as_str().unwrap_or(""),
+    });
+    open_on_display(Pending::Share(req), package, session);
 }
 
 /// The session for `pkg` got its display: what was waiting for it goes there now

@@ -600,6 +600,9 @@ pub(crate) fn handle_client(
                     BridgeCommand::AndroidOpenUri { package, uri } => {
                         wm_send(WmCommand::AndroidOpenUri { package, uri }).map_err(|e| e.to_string())
                     }
+                    BridgeCommand::AndroidShare { package, request } => {
+                        wm_send(WmCommand::AndroidShare { package, request }).map_err(|e| e.to_string())
+                    }
                     BridgeCommand::OpenAndroidLink { component, uri } => {
                         // (one line to the shell: component, a space, the link; neither has spaces)
                         if crate::android_apps::link_gesture_ok(&component, &uri) {

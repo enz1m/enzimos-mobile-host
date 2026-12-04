@@ -91,6 +91,11 @@ pub extern "C" fn Java_com_example_compositorapp_CompositorActivity_onShellGestu
         })
         || g.strip_prefix("open_file:").is_some_and(|p| {
             p.len() <= 4096 && p.starts_with('/') && !p.chars().any(char::is_control) && !p.contains("/../")
+        })
+        // EnzOpen: an Android app shared something with enzUI (its share.json in the shared folder)
+        || g.strip_prefix("share_in:").is_some_and(|p| {
+            p.len() <= 512 && p.starts_with("/androidcache/opened/") && p.ends_with("/share.json")
+                && !p.chars().any(char::is_control) && !p.contains("/../")
         });
     if ok {
         send_gesture(&g);
