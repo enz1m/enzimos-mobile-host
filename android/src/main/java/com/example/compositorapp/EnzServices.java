@@ -109,6 +109,28 @@ public final class EnzServices {
         return o;
     }
 
+    /**
+     * `system.logs`: what a bug report needs from Android's side, as root, into the shared
+     * folder's logs/ (the shell adds its own and packs them): the shell's logs, the boot log,
+     * logcat, versions. Logs can hold personal details: the person reads them before sharing.
+     */
+    private static JSONObject collectLogs(Context c) throws Exception {
+        java.io.File dir = new java.io.File(EnzShared.dir(c), "logs");
+        String d = dir.getPath();
+        String cmd = "rm -rf " + d + " && mkdir -p " + d
+                + " && cp /data/local/tmp/phone-shell.log " + d + "/ 2>/dev/null; cp /data/local/tmp/phone-shell.prev.log " + d + "/ 2>/dev/null;"
+                + " cp /data/local/tmp/enzui-boot.log " + d + "/ 2>/dev/null;"
+                + " logcat -d -t 5000 -b main,system,crash > " + d + "/logcat.txt 2>&1;"
+                + " { echo android: $(getprop ro.build.version.release) $(getprop ro.lineage.version); echo device: $(getprop ro.product.model);"
+                + " echo kernel: $(uname -r); echo selinux: $(getenforce); grep -E '^(version|versionCode)=' /data/adb/modules/enzui-mobile-os/module.prop; df -h /data; } > " + d + "/android.txt 2>&1;"
+                + " chmod -R a+rX " + d;
+        String[] res = EnzApps.root(cmd, 30);
+        JSONObject o = ok();
+        o.put("dir", "logs");
+        if (!dir.isDirectory()) return fail("couldn't collect Android's logs: " + res[1]);
+        return o;
+    }
+
     /** Called from the bridge (JNI). Never throws. */
     public static String svc(String requestJson) {
         try {
@@ -151,6 +173,9 @@ public final class EnzServices {
                     break;
                 case "media":
                     out = scanMedia(c, r);
+                    break;
+                case "system":
+                    out = "logs".equals(what) ? collectLogs(c) : fail("unknown system op " + what);
                     break;
                 case "alarm":
                     out = EnzAlarms.handle(c, what, r);
