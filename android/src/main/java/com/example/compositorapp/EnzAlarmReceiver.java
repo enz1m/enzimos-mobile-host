@@ -9,6 +9,10 @@ public final class EnzAlarmReceiver extends BroadcastReceiver {
     @Override
     public void onReceive(Context c, Intent i) {
         String a = i.getAction() == null ? "" : i.getAction();
+        if (i.hasExtra("sms_later_id")) {
+            EnzSmsLater.fire(c, i.getIntExtra("sms_later_id", -1));
+            return;
+        }
         if (i.hasExtra("reminder_id")) {
             EnzReminders.fire(c, i.getIntExtra("reminder_id", -1), i.getStringExtra("reminder_title"));
             return;
@@ -25,6 +29,7 @@ public final class EnzAlarmReceiver extends BroadcastReceiver {
             case Intent.ACTION_MY_PACKAGE_REPLACED:
                 EnzAlarms.scheduleAll(c);
                 EnzReminders.scheduleAll(c);
+                EnzSmsLater.scheduleAll(c);
                 break;
             default:
         }
