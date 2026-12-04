@@ -70,6 +70,9 @@
     <uses-permission android:name="android.permission.BLUETOOTH_CONNECT" />
     <!-- Quick Share (EnzNearby): the signal that wakes Android phones nearby -->
     <uses-permission android:name="android.permission.BLUETOOTH_ADVERTISE" />
+    <!-- Contacts and calendars from a CalDAV / CardDAV server (EnzDav), under an account of ours -->
+    <uses-permission android:name="android.permission.READ_CALENDAR" />
+    <uses-permission android:name="android.permission.WRITE_CALENDAR" />
     <!-- Clock: exact alarms that wake the phone (EnzAlarms), re-armed after a reboot -->
     <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" />
     <uses-permission android:name="android.permission.USE_EXACT_ALARM" />
@@ -276,6 +279,17 @@
             </intent-filter>
         </service>
         <!-- Event-driven NotificationListenerService (0%-polling live notifications) -->
+        <!-- The account type synced contacts and calendars belong to (EnzDav); nothing to sign in to here -->
+        <service
+            android:name=".EnzDavAuthenticator"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.accounts.AccountAuthenticator" />
+            </intent-filter>
+            <meta-data
+                android:name="android.accounts.AccountAuthenticator"
+                android:resource="@xml/dav_authenticator" />
+        </service>
         <service
             android:name=".EnzNotificationListener"
             android:exported="true"

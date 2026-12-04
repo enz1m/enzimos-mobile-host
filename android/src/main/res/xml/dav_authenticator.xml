@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Contacts and calendars synced from a CalDAV / CardDAV server (EnzDav) -->
+<account-authenticator xmlns:android="http://schemas.android.com/apk/res/android"
+    android:accountType="org.enzim.dav"
+    android:label="@string/dav_account_label" />

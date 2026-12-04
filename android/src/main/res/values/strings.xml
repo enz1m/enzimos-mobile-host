@@ -1,3 +1,4 @@
 <resources>
     <string name="app_name">Compositor App</string>
+    <string name="dav_account_label">Contacts and calendars (enzimOS)</string>
 </resources>

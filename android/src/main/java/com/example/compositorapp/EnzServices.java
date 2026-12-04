@@ -207,6 +207,9 @@ public final class EnzServices {
                 case "nearby":
                     out = EnzNearby.handle(c, what, r);
                     break;
+                case "dav":
+                    out = EnzDav.handle(c, what, r);
+                    break;
                 case "smslater":
                     out = EnzSmsLater.handle(c, what, r);
                     break;
