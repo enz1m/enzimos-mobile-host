@@ -285,7 +285,8 @@ pub(crate) fn handle_client(
                         res
                     }
                     BridgeCommand::SetDnd { enabled } => {
-                        let arg = if enabled { "on" } else { "off" };
+                        // (priority: the Focus mode's policy says who still gets through; "on" is total silence)
+                        let arg = if enabled { "priority" } else { "off" };
                         let res =
                             run_su(&format!("cmd notification set_dnd {arg}")).map(|_| ());
                         if let Ok(mut st) = state.lock() {

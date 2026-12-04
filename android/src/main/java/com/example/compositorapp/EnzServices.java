@@ -131,6 +131,33 @@ public final class EnzServices {
         return o;
     }
 
+    /**
+     * `notif.policy {senders, repeat}`: who reaches the phone while Do Not Disturb (a Focus mode)
+     * is on: calls and texts from anyone (0), contacts (1), favourites (2) or nobody (-1), repeat
+     * callers; alarms always. The app has notification access, which includes this.
+     */
+    private static JSONObject dndPolicy(Context c, JSONObject r) {
+        android.app.NotificationManager nm = c.getSystemService(android.app.NotificationManager.class);
+        if (nm == null || !nm.isNotificationPolicyAccessGranted()) return fail("no Do Not Disturb access");
+        int senders = r.optInt("senders", 2);
+        // (alarms and media always: Focus is about people and apps)
+        int cats = android.app.NotificationManager.Policy.PRIORITY_CATEGORY_ALARMS
+                | android.app.NotificationManager.Policy.PRIORITY_CATEGORY_MEDIA;
+        if (senders >= 0) {
+            cats |= android.app.NotificationManager.Policy.PRIORITY_CATEGORY_CALLS
+                    | android.app.NotificationManager.Policy.PRIORITY_CATEGORY_MESSAGES
+                    | android.app.NotificationManager.Policy.PRIORITY_CATEGORY_CONVERSATIONS;
+        }
+        if (r.optBoolean("repeat", true)) cats |= android.app.NotificationManager.Policy.PRIORITY_CATEGORY_REPEAT_CALLERS;
+        int who = senders < 0 ? 0 : senders;
+        android.app.NotificationManager.Policy old = nm.getNotificationPolicy();
+        int effects = old != null ? old.suppressedVisualEffects : 0;
+        int conversations = senders < 0 ? android.app.NotificationManager.Policy.CONVERSATION_SENDERS_NONE
+                : android.app.NotificationManager.Policy.CONVERSATION_SENDERS_IMPORTANT;
+        nm.setNotificationPolicy(new android.app.NotificationManager.Policy(cats, who, who, effects, conversations));
+        return ok();
+    }
+
     /** Called from the bridge (JNI). Never throws. */
     public static String svc(String requestJson) {
         try {
@@ -196,7 +223,8 @@ public final class EnzServices {
                     out = EnzShare.handle(c, what, r);
                     break;
                 case "notif":
-                    out = "open".equals(what)
+                    out = "policy".equals(what) ? dndPolicy(c, r)
+                            : "open".equals(what)
                             ? EnzNotificationListener.openKey(c, r.optString("key"), r.optInt("display", -1))
                             : "action".equals(what)
                             ? EnzNotificationListener.actionKey(c, r.optString("key"), r.optInt("index", -1), r.optString("text", null))
