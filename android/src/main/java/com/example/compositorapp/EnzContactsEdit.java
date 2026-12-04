@@ -33,7 +33,7 @@ final class EnzContactsEdit {
     private EnzContactsEdit() {}
 
     static JSONObject handle(Context c, String what, JSONObject r) throws Exception {
-        boolean write = !what.equals("entries");
+        boolean write = !what.equals("entries") && !what.equals("ringtone_get");
         String perm = write ? Manifest.permission.WRITE_CONTACTS : Manifest.permission.READ_CONTACTS;
         if (c.checkSelfPermission(perm) != PackageManager.PERMISSION_GRANTED) {
             return EnzServices.fail("contacts permission not granted");
@@ -51,6 +51,34 @@ final class EnzContactsEdit {
                 if (id < 0) return EnzServices.fail("no such contact");
                 int n = cr.delete(ContentUris.withAppendedId(RawContacts.CONTENT_URI, id), null, null);
                 return n > 0 ? EnzServices.ok() : EnzServices.fail("no such contact");
+            }
+            case "ringtone_get":
+            case "ringtone": {
+                // the contact with this number (Android's lookup: any spelling of it)
+                String number = r.optString("number").trim();
+                if (number.isEmpty()) return EnzServices.fail("no number");
+                android.net.Uri look = android.net.Uri.withAppendedPath(android.provider.ContactsContract.PhoneLookup.CONTENT_FILTER_URI, android.net.Uri.encode(number));
+                long id = -1;
+                String current = null;
+                try (android.database.Cursor q = cr.query(look, new String[] {android.provider.ContactsContract.PhoneLookup._ID, android.provider.ContactsContract.PhoneLookup.CUSTOM_RINGTONE}, null, null, null)) {
+                    if (q != null && q.moveToFirst()) {
+                        id = q.getLong(0);
+                        current = q.getString(1);
+                    }
+                }
+                if (id < 0) return EnzServices.fail("not a contact");
+                if (what.equals("ringtone_get")) {
+                    JSONObject o = EnzServices.ok();
+                    o.put("uri", current == null ? "" : current);
+                    return o;
+                }
+                // "" (or none): the phone's ringtone again
+                String uri = r.optString("uri", "");
+                android.content.ContentValues v = new android.content.ContentValues();
+                if (uri.isEmpty()) v.putNull(android.provider.ContactsContract.Contacts.CUSTOM_RINGTONE);
+                else v.put(android.provider.ContactsContract.Contacts.CUSTOM_RINGTONE, uri);
+                int n = cr.update(ContentUris.withAppendedId(android.provider.ContactsContract.Contacts.CONTENT_URI, id), v, null, null);
+                return n > 0 ? EnzServices.ok() : EnzServices.fail("couldn't change the contact");
             }
             default:
                 return EnzServices.fail("unknown contacts op " + what);
