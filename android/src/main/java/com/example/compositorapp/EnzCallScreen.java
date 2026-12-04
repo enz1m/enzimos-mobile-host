@@ -34,6 +34,10 @@ final class EnzCallScreen {
     static final int RATE = 16000;
 
     private static volatile boolean sListening;
+    /** Recording the call: both sides into a stereo WAV (caller left, you right) */
+    private static volatile boolean sRecording;
+    private static Thread sRecorder;
+    private static long sRecordedFrames;
     private static Thread sListen;
     private static volatile Thread sSay;
     private static String sCapture = "";
@@ -163,6 +167,35 @@ final class EnzCallScreen {
                 c.getContentResolver().insert(android.provider.BlockedNumberContract.BlockedNumbers.CONTENT_URI, v);
                 return EnzServices.ok();
             }
+            case "record_start": {
+                // the caller (downlink) and you (uplink), each to its pipe for the transcript and
+                // both into call_rec.wav
+                if (sRecording || sListening) return EnzServices.fail("already listening to this call");
+                AudioRecord them = downlink(am);
+                if (them == null) return EnzServices.fail("this phone doesn't give the call's audio");
+                AudioRecord you = uplink(c);
+                sRecording = true;
+                sRecordedFrames = 0;
+                File dir = EnzShared.dir(c);
+                final AudioRecord a = them, b = you;
+                sRecorder = new Thread(() -> record(a, b, dir), "enz-call-record");
+                sRecorder.start();
+                JSONObject o = EnzServices.ok();
+                o.put("capture", sCapture);
+                o.put("you", you != null);
+                o.put("speak", interceptable(am));
+                return o;
+            }
+            case "record_stop": {
+                sRecording = false;
+                Thread t = sRecorder;
+                sRecorder = null;
+                if (t != null) t.join(3000);
+                JSONObject o = EnzServices.ok();
+                o.put("file", "call_rec.wav");
+                o.put("ms", sRecordedFrames * 1000 / RATE);
+                return o;
+            }
             case "screen_hush": {
                 stopSaying();
                 return EnzServices.ok();
@@ -174,6 +207,96 @@ final class EnzCallScreen {
             }
             default:
                 return EnzServices.fail("unknown screening op " + what);
+        }
+    }
+
+    /** You, as the call hears you (Android's uplink capture; null where the phone doesn't give it) */
+    @SuppressWarnings("MissingPermission")
+    private static AudioRecord uplink(Context c) {
+        try {
+            int min = AudioRecord.getMinBufferSize(RATE, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT);
+            AudioRecord r = new AudioRecord(MediaRecorder.AudioSource.VOICE_UPLINK, RATE, AudioFormat.CHANNEL_IN_MONO,
+                    AudioFormat.ENCODING_PCM_16BIT, Math.max(min, RATE));
+            if (r.getState() == AudioRecord.STATE_INITIALIZED) return r;
+            r.release();
+        } catch (Throwable t) {
+            Log.w(TAG, "uplink capture: " + t);
+        }
+        return null;
+    }
+
+    private static FileDescriptor openFifo(File f) {
+        try {
+            return Os.open(f.getPath(), OsConstants.O_WRONLY | OsConstants.O_NONBLOCK, 0);
+        } catch (ErrnoException e) {
+            return null;
+        }
+    }
+
+    private static void wavHeader(java.io.RandomAccessFile f, long frames) throws java.io.IOException {
+        long data = frames * 4;
+        java.nio.ByteBuffer h = java.nio.ByteBuffer.allocate(44).order(java.nio.ByteOrder.LITTLE_ENDIAN);
+        h.put("RIFF".getBytes()).putInt((int) (36 + data)).put("WAVE".getBytes())
+                .put("fmt ".getBytes()).putInt(16).putShort((short) 1).putShort((short) 2)
+                .putInt(RATE).putInt(RATE * 4).putShort((short) 4).putShort((short) 16)
+                .put("data".getBytes()).putInt((int) data);
+        f.seek(0);
+        f.write(h.array());
+    }
+
+    private static void record(AudioRecord them, AudioRecord you, File dir) {
+        File rx = new File(dir, "call_rx.fifo"), tx = new File(dir, "call_tx.fifo");
+        FileDescriptor rxFd = null, txFd = null;
+        java.io.RandomAccessFile wav = null;
+        try {
+            File out = new File(dir, "call_rec.wav");
+            out.delete();
+            wav = new java.io.RandomAccessFile(out, "rw");
+            wavHeader(wav, 0);
+            them.startRecording();
+            if (you != null) you.startRecording();
+            int n = RATE / 50; // 20 ms
+            short[] a = new short[n], b = new short[n];
+            byte[] stereo = new byte[n * 4], mono = new byte[n * 2], mono2 = new byte[n * 2];
+            Log.i(TAG, "recording the call (" + sCapture + (you != null ? " + uplink" : "") + ")");
+            while (sRecording) {
+                int ra = them.read(a, 0, n);
+                if (ra <= 0) continue;
+                int rb = you != null ? you.read(b, 0, ra) : 0;
+                for (int i = rb < 0 ? 0 : rb; i < ra; i++) b[i] = 0;
+                for (int i = 0; i < ra; i++) {
+                    stereo[4 * i] = (byte) a[i];
+                    stereo[4 * i + 1] = (byte) (a[i] >> 8);
+                    stereo[4 * i + 2] = (byte) b[i];
+                    stereo[4 * i + 3] = (byte) (b[i] >> 8);
+                    mono[2 * i] = (byte) a[i];
+                    mono[2 * i + 1] = (byte) (a[i] >> 8);
+                    mono2[2 * i] = (byte) b[i];
+                    mono2[2 * i + 1] = (byte) (b[i] >> 8);
+                }
+                wav.write(stereo, 0, ra * 4);
+                sRecordedFrames += ra;
+                // the transcript's pipes (only while the shell reads them)
+                if (rxFd == null) rxFd = openFifo(rx);
+                if (txFd == null && you != null) txFd = openFifo(tx);
+                try { if (rxFd != null) Os.write(rxFd, mono, 0, ra * 2); } catch (ErrnoException e) { if (e.errno == OsConstants.EPIPE) { try { Os.close(rxFd); } catch (Exception ignored) {} rxFd = null; } }
+                try { if (txFd != null) Os.write(txFd, mono2, 0, ra * 2); } catch (ErrnoException e) { if (e.errno == OsConstants.EPIPE) { try { Os.close(txFd); } catch (Exception ignored) {} txFd = null; } }
+            }
+            wavHeader(wav, sRecordedFrames);
+        } catch (Throwable t) {
+            Log.w(TAG, "record: " + t);
+        } finally {
+            for (AudioRecord r : new AudioRecord[] {them, you}) {
+                if (r == null) continue;
+                try { r.stop(); } catch (Throwable ignored) {}
+                r.release();
+            }
+            try { if (wav != null) wav.close(); } catch (Exception ignored) {}
+            for (FileDescriptor fd : new FileDescriptor[] {rxFd, txFd}) {
+                if (fd != null) try { Os.close(fd); } catch (Exception ignored) {}
+            }
+            sRecording = false;
+            Log.i(TAG, "call recording stopped");
         }
     }
 
