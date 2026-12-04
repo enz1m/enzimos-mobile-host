@@ -174,6 +174,9 @@ public final class EnzServices {
                 case "media":
                     out = scanMedia(c, r);
                     break;
+                case "battery":
+                    out = EnzBattery.handle(c, what, r);
+                    break;
                 case "system":
                     out = "logs".equals(what) ? collectLogs(c) : fail("unknown system op " + what);
                     break;
