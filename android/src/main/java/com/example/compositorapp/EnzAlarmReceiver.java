@@ -9,6 +9,10 @@ public final class EnzAlarmReceiver extends BroadcastReceiver {
     @Override
     public void onReceive(Context c, Intent i) {
         String a = i.getAction() == null ? "" : i.getAction();
+        if (i.hasExtra("reminder_id")) {
+            EnzReminders.fire(c, i.getIntExtra("reminder_id", -1), i.getStringExtra("reminder_title"));
+            return;
+        }
         if (i.hasExtra(EnzAlarms.EXTRA_ID)) {
             EnzAlarms.fire(c, i.getIntExtra(EnzAlarms.EXTRA_ID, -1));
             return;
@@ -20,6 +24,7 @@ public final class EnzAlarmReceiver extends BroadcastReceiver {
             case Intent.ACTION_TIMEZONE_CHANGED:
             case Intent.ACTION_MY_PACKAGE_REPLACED:
                 EnzAlarms.scheduleAll(c);
+                EnzReminders.scheduleAll(c);
                 break;
             default:
         }

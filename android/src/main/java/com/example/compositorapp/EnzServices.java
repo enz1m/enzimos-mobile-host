@@ -201,6 +201,9 @@ public final class EnzServices {
                 case "media":
                     out = scanMedia(c, r);
                     break;
+                case "reminder":
+                    out = EnzReminders.handle(c, what, r);
+                    break;
                 case "battery":
                     out = EnzBattery.handle(c, what, r);
                     break;
