@@ -140,6 +140,7 @@ public final class EnzServices {
                 case "calls":
                     out = "app_callback".equals(what)
                             ? EnzCallLog.callback(c, r.optString("package"), r.optString("number"), r.optString("name"))
+                            : what.startsWith("screen_") ? EnzCallScreen.handle(c, what, r)
                             : EnzInCallService.handle(what, r);
                     break;
                 case "mic":

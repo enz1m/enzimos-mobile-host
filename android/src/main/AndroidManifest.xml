@@ -60,6 +60,10 @@
     <uses-permission android:name="android.permission.READ_PHONE_NUMBERS" />
     <uses-permission android:name="android.permission.PACKAGE_USAGE_STATS" />
     <uses-permission android:name="android.permission.READ_PHONE_STATE" />
+    <!-- Call screening (EnzCallScreen): the caller's audio out of a call, a greeting into it;
+         privileged (privapp-permissions-compositorapp.xml) -->
+    <uses-permission android:name="android.permission.CALL_AUDIO_INTERCEPTION" />
+    <uses-permission android:name="android.permission.CAPTURE_AUDIO_OUTPUT" />
     <uses-permission android:name="android.permission.BLUETOOTH_CONNECT" />
     <!-- Clock: exact alarms that wake the phone (EnzAlarms), re-armed after a reboot -->
     <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" />
