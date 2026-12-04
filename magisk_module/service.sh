@@ -63,6 +63,10 @@ if [ -n "$ROOTFS" ]; then
     # the other setuid programs of Arch Linux work as they do on a desktop (its default accounts'
     # passwords are locked: enzui-mobile-shell)
     mount -o remount,bind,suid "$ROOTFS" 2>/dev/null || true
+    # /dev/fuse as on a Linux desktop (0666; Android makes it root's alone): fusermount3 opens it as
+    # the user it mounts for (the document portal, which shares files with Flatpak apps). Only a
+    # mount through setuid fusermount3 does anything with it; SELinux still keeps Android's apps off it
+    chmod 666 /dev/fuse 2>/dev/null || true
     mountpoint -q "$ROOTFS/proc" || mount -t proc proc "$ROOTFS/proc"
     mountpoint -q "$ROOTFS/sys" || mount -t sysfs sysfs "$ROOTFS/sys"
     mountpoint -q "$ROOTFS/dev" || mount -o bind /dev "$ROOTFS/dev"

@@ -83,6 +83,9 @@ chmod 1777 $shared
 awk -v m=$mnt '$5 == m {f = 1} END {exit !f}' /proc/self/mountinfo || /system/bin/mount -o rbind $mnt $mnt
 # (setuid works in it: Android mounts /data nosuid; bubblewrap and D-Bus's activation helper need it)
 /system/bin/mount -o remount,bind,suid $mnt 2>/dev/null || true
+# /dev/fuse as on a Linux desktop: fusermount3 opens it as the user it mounts for (the document
+# portal for Flatpak apps); SELinux still keeps Android's apps off it
+chmod 666 /dev/fuse 2>/dev/null || true
 mountpoint -q $mnt/dev || /system/bin/mount -o bind /dev $mnt/dev
 mountpoint -q $mnt/proc || /system/bin/mount -t proc none $mnt/proc
 mountpoint -q $mnt/sys || /system/bin/mount -t sysfs none $mnt/sys
