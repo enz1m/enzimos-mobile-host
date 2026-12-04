@@ -78,6 +78,11 @@ mkdir -p $mnt/media/sdcard $mnt/var/cache $mnt/androidcache
 # apps run as an ordinary user (enzui-app-launch), which must not remove or replace the compositor's
 # sockets and FIFOs here (the bridge, Wayland, sound), only its own files
 chmod 1777 $shared
+# the Linux system's root a mount of its own, its mounts along (bubblewrap, the Flatpak apps' sandbox,
+# needs one; mountpoint can't tell a self-bind on the same filesystem: mountinfo can)
+awk -v m=$mnt '$5 == m {f = 1} END {exit !f}' /proc/self/mountinfo || /system/bin/mount -o rbind $mnt $mnt
+# (setuid works in it: Android mounts /data nosuid; bubblewrap and D-Bus's activation helper need it)
+/system/bin/mount -o remount,bind,suid $mnt 2>/dev/null || true
 mountpoint -q $mnt/dev || /system/bin/mount -o bind /dev $mnt/dev
 mountpoint -q $mnt/proc || /system/bin/mount -t proc none $mnt/proc
 mountpoint -q $mnt/sys || /system/bin/mount -t sysfs none $mnt/sys

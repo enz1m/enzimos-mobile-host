@@ -55,6 +55,14 @@ ROOTFS=""
 if [ -n "$ROOTFS" ]; then
     echo "Mounting Linux rootfs at $ROOTFS"
     mkdir -p "$ROOTFS/proc" "$ROOTFS/sys" "$ROOTFS/dev" "$ROOTFS/dev/pts" "$ROOTFS/androidcache" "$ROOTFS/media/sdcard"
+    # the Linux system's root a mount of its own (recursive: its own mounts come along): bubblewrap,
+    # the sandbox Flatpak apps run in, can't set up inside a root that isn't one. (mountpoint can't
+    # tell a self-bind on the same filesystem: /proc/self/mountinfo can)
+    awk -v m="$ROOTFS" '$5 == m {f = 1} END {exit !f}' /proc/self/mountinfo || mount -o rbind "$ROOTFS" "$ROOTFS"
+    # and setuid works in it (Android mounts /data nosuid): bubblewrap, D-Bus's activation helper and
+    # the other setuid programs of Arch Linux work as they do on a desktop (its default accounts'
+    # passwords are locked: enzui-mobile-shell)
+    mount -o remount,bind,suid "$ROOTFS" 2>/dev/null || true
     mountpoint -q "$ROOTFS/proc" || mount -t proc proc "$ROOTFS/proc"
     mountpoint -q "$ROOTFS/sys" || mount -t sysfs sysfs "$ROOTFS/sys"
     mountpoint -q "$ROOTFS/dev" || mount -o bind /dev "$ROOTFS/dev"
