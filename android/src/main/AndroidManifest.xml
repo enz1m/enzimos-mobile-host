@@ -279,6 +279,15 @@
             </intent-filter>
         </service>
         <!-- Event-driven NotificationListenerService (0%-polling live notifications) -->
+        <!-- Reminders Android's calendar schedules (EnzCalendar), posted as notifications -->
+        <receiver
+            android:name=".EnzCalendar$ReminderReceiver"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.EVENT_REMINDER" />
+                <data android:scheme="content" android:host="com.android.calendar" />
+            </intent-filter>
+        </receiver>
         <!-- The account type synced contacts and calendars belong to (EnzDav); nothing to sign in to here -->
         <service
             android:name=".EnzDavAuthenticator"

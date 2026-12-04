@@ -210,6 +210,9 @@ public final class EnzServices {
                 case "dav":
                     out = EnzDav.handle(c, what, r);
                     break;
+                case "calendar":
+                    out = EnzCalendar.handle(c, what, r);
+                    break;
                 case "smslater":
                     out = EnzSmsLater.handle(c, what, r);
                     break;
