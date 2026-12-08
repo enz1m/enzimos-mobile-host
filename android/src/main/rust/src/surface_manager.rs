@@ -540,7 +540,8 @@ impl SurfaceManager {
             let p = shade_p.clamp(0.0, 1.0);
             let shade_scale = 0.96 + 0.04 * p;
             let shade_offset_x = (1.0 - shade_scale) * screen_w * 0.5;
-            let shade_offset_y = -(1.0 - p) * 320.0;
+            // (its whole height: dragged, its lower edge follows the finger)
+            let shade_offset_y = -(1.0 - p) * screen_h;
             let shade_alpha = p.powf(0.70) as f32;
             // Keep 28dp rounded corners through the slide, then settle flush into physical display corners at p=1
             let shade_radius = (28.0 * (1.0 - p.powf(6.0))) as f32;

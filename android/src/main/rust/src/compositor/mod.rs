@@ -65,12 +65,12 @@ pub const SHELL_STATUS_BAR_H: i32 = 34;
 pub const SHELL_NAV_BAR_H: i32 = 36;
 pub const SHELL_OSK_H: i32 = 214;
 /// Volume HUD (right edge, above everything; must match phone-shell's hud window)
-pub const SHELL_HUD_W: i32 = 64;
-pub const SHELL_HUD_H: i32 = 200;
+pub const SHELL_HUD_W: i32 = 84;
+pub const SHELL_HUD_H: i32 = 236;
 /// Its top, below the status bar
 pub const SHELL_HUD_TOP: i32 = 96;
 /// The opened-out HUD's width (must match phone-shell's HUD_WIDE_W)
-pub const SHELL_HUD_WIDE_W: i32 = 268;
+pub const SHELL_HUD_WIDE_W: i32 = 290;
 /// Screenshot preview (bottom left above the nav bar, above everything; must match phone-shell's
 /// preview window)
 pub const SHELL_PREVIEW_W: i32 = 88;
@@ -588,6 +588,11 @@ impl AppState {
 
     /// Compute (position, size) in logical pixels for a given ShellRole.
     /// Home, Shade, and Drawer span full screen (0..h) so wallpaper & overlays flow
+    /// The volume HUD (either size) is on screen
+    pub fn volume_hud_shown(&self) -> bool {
+        self.space.elements().any(|w| matches!(window_shell_role(w), ShellRole::Hud | ShellRole::HudWide))
+    }
+
     /// A touch at (x, y) lands on the volume HUD (no system gestures start there)
     pub fn hud_contains(&self, x: f64, y: f64) -> bool {
         let on = |role| self.space.elements().any(|w| window_shell_role(w) == role);

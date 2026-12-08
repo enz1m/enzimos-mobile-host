@@ -133,7 +133,13 @@ pub(super) fn handle_input_events(
     const TOUCH_SLOP: f64 = 8.0;
     /// Pull needed before a downward drag closes the App Library (normal scrolls stay scrolls)
     const DRAWER_PULL_SLOP: f64 = 40.0;
+    /// (the flick speed's scale; the pull itself follows the finger: `shade_dist`)
     const SHADE_DRAG_DIST: f64 = 340.0;
+    // The Control Center's edge follows the finger: a pull of the panel's whole travel opens it
+    let shade_dist = {
+        let (style, geo) = crate::shell_style::current();
+        if style == crate::shell_style::ShellStyle::Frame { (screen_h - geo.top).max(200.0) } else { screen_h.max(200.0) }
+    };
     const HOME_SWIPE_DIST: f64 = compositor::HOME_SWIPE_DIST;
 /// On Home, the bottom strip whose upward drag-and-hold opens the app switcher (logical px)
 pub(super) const HOME_EDGE_STRIP: f64 = 60.0;
@@ -176,6 +182,11 @@ pub(super) const BACK_EDGE: f64 = 16.0;
                         gestures.bars_dropped = false;
                         gestures.drawer_top_at_down = hardware_bridge::drawer_at_top();
                         gestures.edge_held = false;
+                        // a touch outside the volume HUD closes it (and goes on to what's under it,
+                        // as with Android's volume panel)
+                        if compositor.volume_hud_shown() && !compositor.hud_contains(x, y) {
+                            hardware_bridge::send_gesture("hud_outside");
+                        }
                         // Absorb touches while Shade/Drawer is animating closed so panel
                         // dismissal can never leak a stray tap/long-press onto Homescreen!
                         if compositor.is_overlay_closing() {
@@ -285,7 +296,7 @@ pub(super) const BACK_EDGE: f64 = 16.0;
                                                 } else {
                                                     "shade_tab_controls"
                                                 });
-                                                let p = (dy / SHADE_DRAG_DIST).clamp(0.0, 1.0) as f32;
+                                                let p = shade_follow(dy / shade_dist);
                                                 let v = (step_dy / SHADE_DRAG_DIST / dt) as f32;
                                                 gestures.velocity_p = v;
                                                 compositor.shade_drag_update(p, v);
@@ -321,7 +332,7 @@ pub(super) const BACK_EDGE: f64 = 16.0;
                                                 gestures.active =
                                                     ActiveGesture::ShadeDrag { started_open: true };
                                                 compositor.touch_cancel();
-                                                let p = (1.0 + dy / SHADE_DRAG_DIST).clamp(0.0, 1.0) as f32;
+                                                let p = shade_follow(1.0 + dy / shade_dist);
                                                 let v = (step_dy / SHADE_DRAG_DIST / dt) as f32;
                                                 gestures.velocity_p = v;
                                                 compositor.shade_drag_update(p, v);
@@ -430,12 +441,11 @@ pub(super) const BACK_EDGE: f64 = 16.0;
                                             }
                                         }
                                         ActiveGesture::ShadeDrag { started_open } => {
-                                            let raw_p = if started_open {
-                                                1.0 + dy / SHADE_DRAG_DIST
+                                            let p = shade_follow(if started_open {
+                                                1.0 + dy / shade_dist
                                             } else {
-                                                dy / SHADE_DRAG_DIST
-                                            };
-                                            let p = raw_p.clamp(0.0, 1.0) as f32;
+                                                dy / shade_dist
+                                            });
                                             let inst_v = (step_dy / SHADE_DRAG_DIST / dt) as f32;
                                             gestures.velocity_p =
                                                 gestures.velocity_p * 0.55 + inst_v * 0.45;
@@ -827,4 +837,16 @@ fn drop_transient_bars_soon(delay_ms: u64) {
         std::thread::sleep(std::time::Duration::from_millis(delay_ms));
         let _ = hardware_bridge::drop_transient_bars();
     });
+}
+
+/// The Control Center's progress for the share `frac` of its travel the finger has pulled: the
+/// panel's edge stays under the finger (the Frame style's curtain eases out, so its progress is
+/// that ease undone)
+fn shade_follow(frac: f64) -> f32 {
+    let f = frac.clamp(0.0, 1.0);
+    if crate::shell_style::current().0 == crate::shell_style::ShellStyle::Frame {
+        (1.0 - (1.0 - f).cbrt()) as f32
+    } else {
+        f as f32
+    }
 }

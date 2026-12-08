@@ -145,7 +145,7 @@ impl WaylandCompositor {
                         let navigates = [
                             "firefox", "chromium", "chrome", "epiphany", "dolphin", "okular", "evince",
                             "nautilus", "org.gnome.software", "yelp", "gnome-control-center", "enzui-settings",
-                            "enzui-messages", "enzui-clock",
+                            "enzui-clock",
                             // enzim apps (Files, Music, Photos, Task Manager, …): their phone layout
                             // has pages, and Alt+Left is its Back
                             "io.github.enzui.", "io.github.enz1m.", "io.enz.", "enz-messages", "enz-photos",
@@ -654,6 +654,11 @@ impl WaylandCompositor {
             let (x, y) = (x as f32, y as f32);
             x >= rx && x <= rx + rw && y >= ry && y <= ry + rh
         })
+    }
+
+    /// The volume HUD (either size) is on screen
+    pub fn volume_hud_shown(&self) -> bool {
+        self.state.volume_hud_shown()
     }
 
     /// A touch starting here goes to the volume HUD (no system gesture)

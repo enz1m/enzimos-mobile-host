@@ -99,13 +99,19 @@ impl WaylandCompositor {
     pub(crate) fn shade_drag_end(&mut self, started_open: bool) {
         self.state.anims.shade_dragging = false;
         let p = self.state.anims.shade.value;
+        // (judged by how much of the panel shows: the Frame style's curtain eases out)
+        let p = if crate::shell_style::current().0 == crate::shell_style::ShellStyle::Frame {
+            1.0 - (1.0 - p.clamp(0.0, 1.0)).powi(3)
+        } else {
+            p
+        };
         let v = self.state.anims.shade.velocity;
         let keep_open = if started_open {
             // Closing gesture: close if pulled past 28% up OR flicked upward
             !(p <= 0.72 || v < -1.1)
         } else {
-            // Opening gesture: open if pulled past 30% down OR flicked downward
-            p >= 0.30 || v > 1.1
+            // Opening gesture: open if pulled a quarter of the way OR flicked downward
+            p >= 0.25 || v > 1.1
         };
         self.state.anims.shade.target = if keep_open { 1.0 } else { 0.0 };
         hardware_bridge::send_gesture(if keep_open {
