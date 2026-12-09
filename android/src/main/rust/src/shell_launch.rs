@@ -101,6 +101,25 @@ while grep " $mnt/androidcache " /proc/self/mountinfo | cut -d" " -f4 | grep -qv
   /system/bin/umount -l $mnt/androidcache || break
 done
 mountpoint -q $mnt/androidcache || /system/bin/mount -o bind $shared $mnt/androidcache
+# Processes that outlive the shell (the session and system buses, PulseAudio, the portals,
+# enzim-phoned) keep the mount namespace they started in. When /androidcache there isn't the shared
+# dir (its package renamed: the old package's data deleted; or the bind gone), they see no
+# compositor: no Wayland socket for apps started through the session bus (Store), no bridge, no
+# sound. Stopped, they start again from this shell (buses, sound) or by D-Bus activation (portals,
+# phoned). (The chroot's processes by their root, one of each mount namespace checked: reading
+# every process's mount table took seconds)
+stale=""
+nsl=$(ls -l $(ls -l /proc/[0-9]*/root 2>/dev/null | awk -v m=$mnt '$NF == m {print $(NF-2)}' | sed 's#/root$#/ns/mnt#') 2>/dev/null | awk '{print $(NF-2), $NF}')
+for p in $(echo "$nsl" | awk '!seen[$2]++ {print $1}' | cut -d/ -f3); do
+  [ "$(grep " /androidcache " /proc/$p/mountinfo 2>/dev/null | tail -1 | cut -d" " -f4)" = "${shared#/data}" ] && continue
+  [ -e /proc/$p ] || continue
+  stale="$stale $(echo "$nsl" | awk -v n="$(readlink /proc/$p/ns/mnt)" '$2 == n {print $1}' | cut -d/ -f3 | tr '\n' ' ')"
+done
+if [ -n "$stale" ]; then
+  # (their sockets left behind are replaced by whoever starts them again)
+  kill -9 $stale 2>/dev/null
+  echo "$(date '+%T') shell launch: stopped processes without the shared dir: $stale" >> /data/local/tmp/enzui-boot.log
+fi
 # Android's time zone for the Linux side (at every start, so a change made in Android follows):
 # without /etc/localtime every Linux app runs in UTC
 tz=$(getprop persist.sys.timezone)
