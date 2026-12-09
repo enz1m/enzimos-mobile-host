@@ -16,6 +16,10 @@ impl WaylandCompositor {
     }
 
     pub(crate) fn tick_animations_inner(&mut self) {
+        // the Back bubble has left
+        if self.state.back_ind.is_some_and(|b| b.done()) {
+            self.state.back_ind = None;
+        }
         let now = std::time::Instant::now();
         let dt = now
             .duration_since(self.state.anims.last_tick)
@@ -156,6 +160,7 @@ impl WaylandCompositor {
             && a.switcher.is_settled()
             && a.switcher_armed.is_settled()
             && a.switcher_scroll.is_settled())
+            || self.state.back_ind.is_some()
             || a.shade_dragging
             || a.drawer_dragging
             || a.home_swipe_dragging

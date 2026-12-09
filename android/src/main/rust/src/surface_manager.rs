@@ -595,6 +595,21 @@ impl SurfaceManager {
             }
         }
 
+        // 9. The Back swipe's bubble, at the finger, over everything
+        if let Some(b) = state.back_ind {
+            let role = if b.left { ShellRole::BackLeft } else { ShellRole::BackRight };
+            let (x, y, scale, alpha) = b.frame(screen_w);
+            if alpha > 0.01 {
+                let size = crate::compositor::SHELL_BACK_SIZE as f64;
+                let off = (x + size * (1.0 - scale) / 2.0, y + size * (1.0 - scale) / 2.0);
+                for w in state.space.elements() {
+                    if window_shell_role(w) == role {
+                        Self::push_window_with_transform(state, w, off, scale, alpha as f32, 0.0, 0.0, &mut surfaces);
+                    }
+                }
+            }
+        }
+
         surfaces
     }
 
@@ -626,7 +641,12 @@ impl SurfaceManager {
                 let role = window_shell_role(window);
                 if matches!(
                     role,
-                    ShellRole::Shade | ShellRole::Drawer | ShellRole::Switcher | ShellRole::SwitcherLabels
+                    ShellRole::Shade
+                        | ShellRole::Drawer
+                        | ShellRole::Switcher
+                        | ShellRole::SwitcherLabels
+                        | ShellRole::BackLeft
+                        | ShellRole::BackRight
                 )
                     && !surfaces.iter().any(|s| s.surface == *wl_surface)
                 {

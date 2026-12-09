@@ -96,6 +96,32 @@ impl WaylandCompositor {
         }
     }
 
+    /// The Back swipe moved: the bubble follows the finger (`inward` px from the edge); crossing
+    /// the commit point arms it with a tick of vibration (and pulling back disarms it)
+    pub(crate) fn back_swipe_update(&mut self, left: bool, y: f64, inward: f64) {
+        use crate::compositor::{BackIndicator, BACK_COMMIT};
+        let pull = (inward / BACK_COMMIT).max(0.0);
+        let was_armed = self.state.back_ind.is_some_and(|b| b.armed && b.released.is_none());
+        // (a little hysteresis: it disarms only clearly short of the point)
+        let armed = if was_armed { pull >= 0.85 } else { pull >= 1.0 };
+        if armed && !was_armed {
+            crate::hardware_bridge::haptic(14);
+        }
+        self.state.back_ind = Some(BackIndicator { left, y, pull, armed, released: None });
+        self.state.needs_redraw = true;
+    }
+
+    /// The Back swipe's finger lifted (`lifted`; false: the touch was taken away): Back if the
+    /// bubble was armed; it leaves either way. Whether it was Back
+    pub(crate) fn back_swipe_end(&mut self, lifted: bool) -> bool {
+        let Some(mut b) = self.state.back_ind.filter(|b| b.released.is_none()) else { return false };
+        let back = lifted && b.armed;
+        b.released = Some((std::time::Instant::now(), back));
+        self.state.back_ind = Some(b);
+        self.state.needs_redraw = true;
+        back
+    }
+
     pub(crate) fn shade_drag_end(&mut self, started_open: bool) {
         self.state.anims.shade_dragging = false;
         let p = self.state.anims.shade.value;

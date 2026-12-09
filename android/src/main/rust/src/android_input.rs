@@ -53,6 +53,8 @@ pub(super) enum ActiveGesture {
     DrawerDrag { started_open: bool },
     /// Continuous 1:1 finger-tracked bottom-edge swipe-up to shrink app -> Home
     HomeSwipe,
+    /// A side edge's swipe inward: the Back bubble follows the finger; Back on release once armed
+    BackSwipe { left: bool },
     /// Touch inside the open app switcher. `card` = card under the finger at touch-down,
     /// `mode` 0 = undecided, 1 = horizontal carousel scroll, 2 = vertical card flick-away,
     /// `forwarded` = touch was also sent to the switcher overlay window (buttons).
@@ -145,6 +147,8 @@ pub(super) fn handle_input_events(
 pub(super) const HOME_EDGE_STRIP: f64 = 60.0;
 /// The side strips the Back swipe starts in (see gesture 6)
 pub(super) const BACK_EDGE: f64 = 16.0;
+/// How far inward a finger from a side strip moves before it is the Back swipe (logical px)
+pub(super) const BACK_START: f64 = 14.0;
 
     loop {
         if !iter.next(|event| match event {
@@ -424,21 +428,28 @@ pub(super) const BACK_EDGE: f64 = 16.0;
                                                 gestures.velocity_p = v;
                                                 compositor.drawer_drag_update(p, v);
                                             }
-                                            // 6. Left/Right edge swipe inward -> Back (not when Shade is open, since horizontal flick switches tabs)
+                                            // 6. Left/Right edge swipe inward -> Back (not when Shade is open, since
+                                            // horizontal flick switches tabs): the bubble follows the finger out of the
+                                            // edge and Back comes on release once it is armed (pulled past BACK_COMMIT)
                                             else if !shade_open
-                                                && ((sx <= BACK_EDGE && dx >= 34.0)
-                                                    || (sx >= screen_w - BACK_EDGE && dx <= -34.0))
+                                                && ((sx <= BACK_EDGE && dx >= BACK_START)
+                                                    || (sx >= screen_w - BACK_EDGE && dx <= -BACK_START))
                                                 && dx.abs() > dy.abs() * 1.25
                                             {
-                                                gestures.active = ActiveGesture::Consumed;
                                                 compositor.touch_cancel();
                                                 if drawer_open {
+                                                    gestures.active = ActiveGesture::Consumed;
                                                     compositor.drawer_drag_update(0.5, -2.0);
                                                     compositor.drawer_drag_end(true);
                                                 } else {
-                                                    hardware_bridge::send_gesture("swipe_back");
+                                                    let left = sx <= BACK_EDGE;
+                                                    gestures.active = ActiveGesture::BackSwipe { left };
+                                                    compositor.back_swipe_update(left, y, if left { dx } else { -dx });
                                                 }
                                             }
+                                        }
+                                        ActiveGesture::BackSwipe { left } => {
+                                            compositor.back_swipe_update(left, y, if left { dx } else { -dx });
                                         }
                                         ActiveGesture::ShadeDrag { started_open } => {
                                             let p = shade_follow(if started_open {
@@ -620,6 +631,11 @@ pub(super) const BACK_EDGE: f64 = 16.0;
                                     compositor.touch_up(x, y, ptr.pointer_id());
                                 }
                             }
+                            ActiveGesture::BackSwipe { .. } => {
+                                if compositor.back_swipe_end(true) {
+                                    hardware_bridge::send_gesture("swipe_back");
+                                }
+                            }
                             ActiveGesture::ShadeDrag { started_open } => {
                                 compositor.shade_drag_end(started_open);
                                 // a pull from the very top: Android showed its (empty) status bar
@@ -692,6 +708,10 @@ pub(super) const BACK_EDGE: f64 = 16.0;
                             }
                             ActiveGesture::ShadeDrag { started_open: true } => {
                                 compositor.shade_drag_end(true);
+                            }
+                            // (taken away mid-swipe: no Back)
+                            ActiveGesture::BackSwipe { .. } => {
+                                compositor.back_swipe_end(false);
                             }
                             ActiveGesture::DrawerDrag { started_open } => {
                                 compositor.drawer_drag_end(started_open);

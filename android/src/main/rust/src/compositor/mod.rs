@@ -67,6 +67,8 @@ pub const SHELL_OSK_H: i32 = 214;
 /// Volume HUD (right edge, above everything; must match phone-shell's hud window)
 pub const SHELL_HUD_W: i32 = 84;
 pub const SHELL_HUD_H: i32 = 236;
+/// The Back swipe's bubble window (must match phone-shell's BACK_BUBBLE)
+pub const SHELL_BACK_SIZE: i32 = 56;
 /// Its top, below the status bar
 pub const SHELL_HUD_TOP: i32 = 96;
 /// The opened-out HUD's width (must match phone-shell's HUD_WIDE_W)
@@ -120,6 +122,10 @@ pub enum ShellRole {
     Preview,
     /// Notification banner (heads-up) under the status bar, drawn and hit-tested like the HUD
     Banner,
+    /// The Back swipe's bubble (left / right edge): never drawn or hit-tested as a window, only
+    /// by the Back swipe at the finger (`BackIndicator`)
+    BackLeft,
+    BackRight,
     App,
     /// A nested compositor's output window (Hyprland in desktop mode, `wayland-nested`): the
     /// whole screen, drawn alone over everything and given all input
@@ -184,6 +190,8 @@ fn window_title_role(wl_surface: &WlSurface) -> ShellRole {
                     ("phone-shell:preview", _) | (_, "phone-shell:preview") => ShellRole::Preview,
                     ("phone-shell:banner", _) | (_, "phone-shell:banner") => ShellRole::Banner,
                     ("phone-shell:switcher", _) | (_, "phone-shell:switcher") => ShellRole::Switcher,
+                    ("phone-shell:back-l", _) | (_, "phone-shell:back-l") => ShellRole::BackLeft,
+                    ("phone-shell:back-r", _) | (_, "phone-shell:back-r") => ShellRole::BackRight,
                     ("phone-shell:switcher-labels", _) | (_, "phone-shell:switcher-labels") => {
                         ShellRole::SwitcherLabels
                     }
@@ -365,6 +373,8 @@ pub struct AppState {
     /// shell's own growth ran at ~20 fps while the app started); the shell draws the full-size
     /// launch screen once and this card is dropped as soon as that frame is on screen
     pub launch_card: Option<LaunchCard>,
+    /// The Back swipe in progress (or its bubble leaving)
+    pub back_ind: Option<BackIndicator>,
     /// The opening app arrived after the shell's launch screen had filled the screen: it fades in
     /// at full size over it (one screen turning into the app), no second zoom out of the icon
     pub open_over_splash: bool,
@@ -571,6 +581,7 @@ impl AppState {
             visible_roots: std::collections::HashSet::new(),
             launch_origin: None,
             launch_card: None,
+            back_ind: None,
             launch_origin_at: None,
             launch_origin_active: false,
             open_pending: None,
@@ -656,6 +667,7 @@ impl AppState {
             ),
             ShellRole::App => ((0, status_h), (w, app_h)),
             ShellRole::Stray => ((0, h), (1, 1)),
+            ShellRole::BackLeft | ShellRole::BackRight => ((0, 0), (SHELL_BACK_SIZE, SHELL_BACK_SIZE)),
         }
     }
 
@@ -1103,5 +1115,58 @@ smithay::delegate_xdg_foreign!(AppState);
 impl smithay::wayland::xdg_foreign::XdgForeignHandler for AppState {
     fn xdg_foreign_state(&mut self) -> &mut smithay::wayland::xdg_foreign::XdgForeignState {
         &mut self.xdg_foreign_state
+    }
+}
+
+/// The Back swipe from a side edge: the bubble (the shell's back-l / back-r window) slides out of
+/// the edge at the finger and grows as the swipe nears Back; past `BACK_COMMIT` it is armed (a
+/// tick of vibration) and Back happens on release. After the finger lifts it leaves: shrinking
+/// back into the edge (cancelled) or swelling and fading (Back)
+#[derive(Debug, Clone, Copy)]
+pub struct BackIndicator {
+    pub left: bool,
+    /// The finger's height (logical)
+    pub y: f64,
+    /// How far the swipe has come: 0 at the edge, 1 at `BACK_COMMIT` (more beyond)
+    pub pull: f64,
+    pub armed: bool,
+    /// When the finger lifted, and whether that was Back
+    pub released: Option<(std::time::Instant, bool)>,
+}
+
+/// How far (logical px) a Back swipe goes before it counts
+pub const BACK_COMMIT: f64 = 80.0;
+/// How long the bubble takes to leave after the finger lifts
+pub const BACK_EXIT: std::time::Duration = std::time::Duration::from_millis(200);
+
+impl BackIndicator {
+    /// (x, y, scale, alpha) of the bubble's window now, on a screen `screen_w` wide
+    pub fn frame(&self, screen_w: f64) -> (f64, f64, f64, f64) {
+        let size = SHELL_BACK_SIZE as f64;
+        let ease = |t: f64| 1.0 - (1.0 - t.clamp(0.0, 1.0)).powi(3);
+        // visible share: follows the finger (with a little give past the commit point)
+        let mut t = ease(self.pull.min(1.0)) + (self.pull - 1.0).max(0.0) * 0.08;
+        let mut scale = 0.62 + 0.38 * ease(self.pull.min(1.0)) + if self.armed { 0.10 } else { 0.0 };
+        let mut alpha = (self.pull * 1.6).min(1.0);
+        if let Some((at, back)) = self.released {
+            let k = (at.elapsed().as_secs_f64() / BACK_EXIT.as_secs_f64()).clamp(0.0, 1.0);
+            if back {
+                // Back: it swells a little and fades where it is
+                scale *= 1.0 + 0.25 * k;
+                alpha *= 1.0 - k;
+            } else {
+                // cancelled: it slides back into the edge
+                t *= 1.0 - ease(k);
+                alpha *= 1.0 - k;
+            }
+        }
+        // from just outside the edge to 14 px in
+        let inset = -size + (size + 14.0) * t;
+        let x = if self.left { inset } else { screen_w - size - inset };
+        (x, self.y - size / 2.0, scale, alpha)
+    }
+
+    pub fn done(&self) -> bool {
+        self.released.is_some_and(|(at, _)| at.elapsed() >= BACK_EXIT)
     }
 }
