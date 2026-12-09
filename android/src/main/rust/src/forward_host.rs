@@ -19,7 +19,7 @@ use crate::forward::{self, Cmd, Event};
 use crate::wayland_compositor::WaylandCompositor;
 
 /// Where the nested compositor's socket appears (its XDG_RUNTIME_DIR is in our cache)
-pub const NESTED_SOCKET: &str = "/data/user_de/0/com.example.compositorapp/files/shared/hypr-run/wayland-1";
+pub const NESTED_SOCKET: &str = "/data/user_de/0/dev.enzim.mobile/files/shared/hypr-run/wayland-1";
 
 /// The surface of a forwarded window or popup
 fn app_surface(state: &AppState, id: u32) -> Option<WlSurface> {

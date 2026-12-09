@@ -60,7 +60,7 @@ pub fn get_receiver() -> &'static Mutex<Receiver<BrightnessUpdate>> {
 
 /// JNI callback from BrightnessController.onBrightnessStateChanged
 #[no_mangle]
-pub extern "system" fn Java_com_example_compositorapp_BrightnessController_onBrightnessStateChanged(
+pub extern "system" fn Java_dev_enzim_mobile_BrightnessController_onBrightnessStateChanged(
     env: JNIEnv,
     obj: JObject,
     brightness: jfloat,

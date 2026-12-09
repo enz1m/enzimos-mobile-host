@@ -4,8 +4,8 @@
 set -e
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
 T=$(mktemp -d)
-mkdir -p $T/src/com/example/compositorapp
-cp $ROOT/android/src/main/java/com/example/compositorapp/MmsPdu.java $ROOT/tests/MmsPduTest.java $T/src/com/example/compositorapp/
-javac -d $T/out $T/src/com/example/compositorapp/*.java
-java -cp $T/out com.example.compositorapp.MmsPduTest
+mkdir -p $T/src/dev/enzim/mobile
+cp $ROOT/android/src/main/java/dev/enzim/mobile/MmsPdu.java $ROOT/tests/MmsPduTest.java $T/src/dev/enzim/mobile/
+javac -d $T/out $T/src/dev/enzim/mobile/*.java
+java -cp $T/out dev.enzim.mobile.MmsPduTest
 rm -rf $T

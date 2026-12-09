@@ -3,7 +3,7 @@
 //! Exposes Android hardware state/controls, full system settings, non-destructive
 //! telephony/SMS/notifications, display cutout geometry, AND compositor window management
 //! over a newline-delimited JSON Unix socket at
-//! `/data/user_de/0/com.example.compositorapp/files/shared/android-bridge.sock`
+//! `/data/user_de/0/dev.enzim.mobile/files/shared/android-bridge.sock`
 //! (visible inside the Linux chroot at `/androidcache/android-bridge.sock`).
 
 use std::io::{BufRead, BufReader, Write};
@@ -40,7 +40,7 @@ pub use protocol::*;
 pub(crate) use telephony::*;
 pub(crate) use wifi_info::*;
 
-pub const BRIDGE_SOCKET_PATH: &str = "/data/user_de/0/com.example.compositorapp/files/shared/android-bridge.sock";
+pub const BRIDGE_SOCKET_PATH: &str = "/data/user_de/0/dev.enzim.mobile/files/shared/android-bridge.sock";
 
 /// Cached safe top cutout inset in logical dp at the scale in use (0 if none)
 static CUTOUT_TOP_DP: AtomicI32 = AtomicI32::new(0);
@@ -502,7 +502,7 @@ pub static SCREENSHOT_REQUESTED: std::sync::atomic::AtomicBool =
     std::sync::atomic::AtomicBool::new(false);
 /// The last screenshot, raw: width and height (u32 LE), then RGBA rows top to bottom
 /// (`/androidcache/screenshot.rgba` inside the chroot).
-pub const SCREENSHOT_PATH: &str = "/data/user_de/0/com.example.compositorapp/files/shared/screenshot.rgba";
+pub const SCREENSHOT_PATH: &str = "/data/user_de/0/dev.enzim.mobile/files/shared/screenshot.rgba";
 
 pub fn request_screenshot() {
     SCREENSHOT_REQUESTED.store(true, std::sync::atomic::Ordering::SeqCst);
@@ -551,14 +551,14 @@ fn broadcast_state(st: &HardwareState, clients: &Arc<Mutex<Vec<BridgeClient>>>) 
 /// bridge thread; the Wi-Fi multicast lock lets the PC's discovery broadcasts reach it
 fn set_app_link(enabled: bool, reset: bool) {
     std::thread::spawn(move || {
-        const CLASS: &str = "com.example.compositorapp.AppStream";
+        const CLASS: &str = "dev.enzim.mobile.AppStream";
         // (a bracket pattern: matches the server, not the shell running this very command)
-        const PAT: &str = "[c]om.example.compositorapp.AppStream";
+        const PAT: &str = "[d]ev.enzim.mobile.AppStream";
         if reset || !enabled {
             let _ = run_su(&format!("pkill -f '{PAT}'"));
         }
         if reset {
-            let _ = run_su("rm -f /data/user_de/0/com.example.compositorapp/files/shared/applink.token");
+            let _ = run_su("rm -f /data/user_de/0/dev.enzim.mobile/files/shared/applink.token");
         }
         let _ = call_activity_static_bool("setAppLinkMulticast", enabled);
         if enabled {

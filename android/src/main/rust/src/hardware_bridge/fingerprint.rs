@@ -29,7 +29,7 @@ pub(crate) fn listen() -> bool {
             return false;
         };
         let Some(mut child) = crate::su::spawn_piped(&format!(
-            "CLASSPATH={apk} exec app_process /system/bin com.example.compositorapp.EnzFingerprintRoot"
+            "CLASSPATH={apk} exec app_process /system/bin dev.enzim.mobile.EnzFingerprintRoot"
         )) else {
             return false;
         };
@@ -92,7 +92,7 @@ fn admin(args: &str) -> Result<Vec<String>, String> {
         .filter(|a| a.chars().all(|c| c.is_ascii_alphanumeric() || "/._-=~".contains(c)))
         .ok_or("no APK path")?;
     let out = super::run_su(&format!(
-        "CLASSPATH={apk} app_process /system/bin com.example.compositorapp.EnzFingerprintRoot {args}"
+        "CLASSPATH={apk} app_process /system/bin dev.enzim.mobile.EnzFingerprintRoot {args}"
     ))?;
     let lines: Vec<String> = out.lines().map(|l| l.trim().to_owned()).filter(|l| !l.is_empty()).collect();
     match lines.last().map(String::as_str) {
@@ -161,7 +161,7 @@ pub(crate) fn enroll(pin: &str) -> Result<(), String> {
         .filter(|a| a.chars().all(|c| c.is_ascii_alphanumeric() || "/._-=~".contains(c)))
         .ok_or("no APK path")?;
     let mut child = crate::su::spawn_piped(&format!(
-        "CLASSPATH={apk} exec app_process /system/bin com.example.compositorapp.EnzFingerprintRoot enroll"
+        "CLASSPATH={apk} exec app_process /system/bin dev.enzim.mobile.EnzFingerprintRoot enroll"
     ))
     .ok_or("helper didn't start")?;
     // the PIN goes on stdin only (never a command line, never a log)
@@ -240,7 +240,7 @@ fn lock_helper(mode: &'static str, pin: Option<&str>, prefix: &'static str) -> R
         .filter(|a| a.chars().all(|c| c.is_ascii_alphanumeric() || "/._-=~".contains(c)))
         .ok_or("no APK path")?;
     let mut child = crate::su::spawn_piped(&format!(
-        "CLASSPATH={apk} exec app_process /system/bin com.example.compositorapp.EnzUnlockRoot {mode}"
+        "CLASSPATH={apk} exec app_process /system/bin dev.enzim.mobile.EnzUnlockRoot {mode}"
     ))
     .ok_or("helper didn't start")?;
     // the PIN goes on stdin only (never a command line, never a log)

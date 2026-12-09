@@ -80,7 +80,7 @@ pub fn set_enabled(enable: bool) -> Result<(), String> {
 /// - NetworkCallback for connection state changes
 /// - Root-based SSID retrieval when API returns <unknown ssid>
 #[no_mangle]
-pub extern "system" fn Java_com_example_compositorapp_WifiStateMonitor_onWifiStateChanged(
+pub extern "system" fn Java_dev_enzim_mobile_WifiStateMonitor_onWifiStateChanged(
     mut env: JNIEnv,
     _class: JClass,
     enabled: jboolean,

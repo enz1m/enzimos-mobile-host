@@ -20,7 +20,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Mutex;
 use std::time::Duration;
 
-pub const FB_FILE: &str = "/data/user_de/0/com.example.compositorapp/files/shared/desktop-fb";
+pub const FB_FILE: &str = "/data/user_de/0/dev.enzim.mobile/files/shared/desktop-fb";
 const HEADER: usize = 32;
 /// Room for up to 4K
 const MAX_PIXELS: usize = 3840 * 2160;
@@ -47,7 +47,7 @@ static WANTED: Mutex<Option<Monitor>> = Mutex::new(None);
 static CHANGED: AtomicBool = AtomicBool::new(false);
 /// Off switch (Settings → Connected devices); remembered across restarts by a marker file
 pub static ENABLED: AtomicBool = AtomicBool::new(true);
-const OFF_MARKER: &str = "/data/user_de/0/com.example.compositorapp/files/shared/desktop-mode-off";
+const OFF_MARKER: &str = "/data/user_de/0/dev.enzim.mobile/files/shared/desktop-mode-off";
 
 /// Turn desktop mode on / off (and remember it)
 pub fn set_enabled(on: bool) {

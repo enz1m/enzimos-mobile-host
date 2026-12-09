@@ -9,7 +9,7 @@ use std::io::{BufRead, BufReader};
 
 use crate::hardware_bridge::{self, PrivacyUse};
 
-const OWN_PACKAGE: &str = "com.example.compositorapp";
+const OWN_PACKAGE: &str = "dev.enzim.mobile";
 
 fn kind_of(op: &str) -> Option<&'static str> {
     match op {
@@ -53,7 +53,7 @@ pub fn start() {
             };
             // (vfork spawn: a fork at the compositor's start could hang before exec)
             let child = crate::su::spawn_piped(&format!(
-                "CLASSPATH={apk} exec app_process /system/bin com.example.compositorapp.PrivacyWatcher"
+                "CLASSPATH={apk} exec app_process /system/bin dev.enzim.mobile.PrivacyWatcher"
             ));
             let Some(mut child) = child else {
                 std::thread::sleep(std::time::Duration::from_secs(backoff));

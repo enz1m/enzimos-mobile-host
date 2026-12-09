@@ -178,7 +178,7 @@ fn wifi_root(args: &str) -> Result<String, String> {
     let apk = apk_path()
         .filter(|a| a.chars().all(|c| c.is_ascii_alphanumeric() || "/._-=~".contains(c)))
         .ok_or("no APK path")?;
-    let out = run_su(&format!("CLASSPATH={apk} app_process /system/bin com.example.compositorapp.EnzWifiRoot {args}"))?;
+    let out = run_su(&format!("CLASSPATH={apk} app_process /system/bin dev.enzim.mobile.EnzWifiRoot {args}"))?;
     match out.lines().last().map(str::trim) {
         Some("ok") => Ok(out),
         other => Err(other.unwrap_or("no answer").to_owned()),

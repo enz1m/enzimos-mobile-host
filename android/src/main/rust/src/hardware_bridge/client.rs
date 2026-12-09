@@ -102,7 +102,7 @@ pub(crate) fn handle_client(
                 // WRITE_SETTINGS for setting the default sounds, and the hidden ring-vibration keys
                 match request.get("op").and_then(|o| o.as_str()) {
                     Some("sound.set") if !SOUND_WRITE_GRANTED.swap(true, Ordering::Relaxed) => {
-                        let _ = run_su("appops set com.example.compositorapp WRITE_SETTINGS allow");
+                        let _ = run_su("appops set dev.enzim.mobile WRITE_SETTINGS allow");
                     }
                     Some("sound.vibrate_calls") => {
                         let on = request.get("on").and_then(|v| v.as_bool()).unwrap_or(true);

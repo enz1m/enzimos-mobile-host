@@ -6,15 +6,20 @@ plugins {
 import java.util.Properties
 
 android {
-    namespace = "com.example.compositorapp"
+    namespace = "dev.enzim.mobile"
     compileSdk = 34
 
     defaultConfig {
-        applicationId = "com.example.compositorapp"
+        applicationId = "dev.enzim.mobile"
         minSdk = 26
         targetSdk = 34
-        versionCode = 1
-        versionName = "1.0"
+        // grows with every commit, so an update always replaces the copy installed before it
+        val commits = providers.exec {
+            commandLine("git", "rev-list", "--count", "HEAD")
+            isIgnoreExitValue = true
+        }.standardOutput.asText.get().trim().toIntOrNull() ?: 1
+        versionCode = commits
+        versionName = "0.1.$commits"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         ndk {
@@ -23,11 +28,35 @@ android {
         }
     }
 
+    // Release signing: a properties file outside the repositories (storeFile, storePassword,
+    // keyAlias, keyPassword), named by ENZ_ANDROID_SIGNING. Without it a release build is signed
+    // with the debug key (local builds only: the release scripts refuse such an APK)
+    val signingFile = System.getenv("ENZ_ANDROID_SIGNING")?.let { file(it) }?.takeIf { it.exists() }
+    signingConfigs {
+        if (signingFile != null) {
+            create("release") {
+                val p = Properties()
+                signingFile.inputStream().use { p.load(it) }
+                storeFile = file(p.getProperty("storeFile"))
+                storePassword = p.getProperty("storePassword")
+                keyAlias = p.getProperty("keyAlias")
+                keyPassword = p.getProperty("keyPassword")
+            }
+        }
+    }
+
     buildTypes {
         release {
+            signingConfig = if (signingFile != null) signingConfigs.getByName("release") else signingConfigs.getByName("debug")
             isMinifyEnabled = false
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
         }
+    }
+    // (release builds would run Android's lint first; it fails on newer JDKs, and debug builds
+    // never ran it)
+    lint {
+        checkReleaseBuilds = false
+        abortOnError = false
     }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_1_8

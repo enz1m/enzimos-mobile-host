@@ -57,7 +57,7 @@ pub fn get_receiver() -> &'static Mutex<Receiver<RotationUpdate>> {
 
 /// JNI callback from RotationController.onRotationStateChanged
 #[no_mangle]
-pub extern "system" fn Java_com_example_compositorapp_RotationController_onRotationStateChanged(
+pub extern "system" fn Java_dev_enzim_mobile_RotationController_onRotationStateChanged(
     env: JNIEnv,
     obj: JObject,
     enabled: jboolean,

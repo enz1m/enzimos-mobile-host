@@ -25,7 +25,7 @@ use jni::JNIEnv;
 use jni::objects::{JByteBuffer, JClass};
 use jni::sys::{jint, jlong};
 
-pub const CAMERA_SOCKET_PATH: &str = "/data/user_de/0/com.example.compositorapp/files/shared/camera.sock";
+pub const CAMERA_SOCKET_PATH: &str = "/data/user_de/0/dev.enzim.mobile/files/shared/camera.sock";
 const MAGIC: u32 = 0x465A_4E45; // "ENZF"
 
 /// Where JNI frames go (the current stream's writer), if a stream is on
@@ -120,7 +120,7 @@ fn keepalive() -> Vec<u8> {
 
 /// JNI: a camera frame (EnzCameraStream). Dropped when the client is behind.
 #[no_mangle]
-pub extern "C" fn Java_com_example_compositorapp_EnzCameraStream_onFrame(
+pub extern "C" fn Java_dev_enzim_mobile_EnzCameraStream_onFrame(
     env: JNIEnv,
     _class: JClass,
     buf: JByteBuffer,

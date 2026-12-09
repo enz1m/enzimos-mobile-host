@@ -81,7 +81,7 @@ pub fn set_enabled(enable: bool) -> Result<(), String> {
 /// - Device connection/disconnection events
 /// - Root-based device info retrieval when API permissions are missing
 #[no_mangle]
-pub extern "system" fn Java_com_example_compositorapp_BluetoothStateMonitor_onBluetoothStateChanged(
+pub extern "system" fn Java_dev_enzim_mobile_BluetoothStateMonitor_onBluetoothStateChanged(
     mut env: JNIEnv,
     _class: JClass,
     enabled: jboolean,

@@ -13,7 +13,7 @@ echo "=== enzUI Mobile OS boot: $(date) ==="
 # show a prompt nobody is there to answer, and the shell would never start
 i=0
 while [ $i -lt 120 ]; do
-    uid=$(pm list packages -U com.example.compositorapp 2>/dev/null | sed -n 's/.*uid:\([0-9]*\).*/\1/p' | head -n 1)
+    uid=$(pm list packages -U dev.enzim.mobile 2>/dev/null | sed -n 's/.*uid:\([0-9]*\).*/\1/p' | head -n 1)
     [ -n "$uid" ] && break
     sleep 0.5; i=$((i + 1))
 done
@@ -75,7 +75,7 @@ if [ -n "$ROOTFS" ]; then
     # compositor's sockets went with it). Only the app makes it (a root-made dir would lack the
     # app's SELinux categories and the app couldn't write there): until it exists the phone
     # shell's launcher mounts it
-    SHARED=/data/user_de/0/com.example.compositorapp/files/shared
+    SHARED=/data/user_de/0/dev.enzim.mobile/files/shared
     # (an older mount, of the cache dir or of the shared dir in credential storage, is replaced)
     while grep " $ROOTFS/androidcache " /proc/self/mountinfo | cut -d" " -f4 | grep -qv "^/user_de/"; do
         umount -l "$ROOTFS/androidcache" || break
@@ -91,7 +91,7 @@ if [ -n "$ROOTFS" ]; then
 fi
 
 # 2. Pre-authorize CompositorApp in Magisk superuser DB (no prompt/denied toast on boot)
-APP_UID=$(stat -c %u /data/data/com.example.compositorapp 2>/dev/null)
+APP_UID=$(stat -c %u /data/data/dev.enzim.mobile 2>/dev/null)
 if [ -n "$APP_UID" ]; then
     MAGISK_BIN=$(command -v magisk || echo /debug_ramdisk/magisk)
     if [ -x "$MAGISK_BIN" ]; then
@@ -99,35 +99,42 @@ if [ -n "$APP_UID" ]; then
     fi
 fi
 
+# 2b. The app's move to its new package name: the old one removed, its settings carried over (once)
+# (credential storage's part in the background: it waits for the first unlock)
+if [ -f "$MODDIR/package-move.sh" ]; then
+    sh "$MODDIR/package-move.sh" restore
+    sh "$MODDIR/package-move.sh" restore-ce &
+fi
+
 # 3. Configure CompositorApp as sole Home / Dialer / NotificationListener & strip stock UI clutter
-cmd package set-home-activity com.example.compositorapp/.CompositorActivity || true
-cmd notification allow_listener com.example.compositorapp/.EnzNotificationListener || true
-cmd role add-role-holder android.app.role.DIALER com.example.compositorapp || true
+cmd package set-home-activity dev.enzim.mobile/.CompositorActivity || true
+cmd notification allow_listener dev.enzim.mobile/.EnzNotificationListener || true
+cmd role add-role-holder android.app.role.DIALER dev.enzim.mobile || true
 # Runtime permissions for the in-process bridge queries (Contacts, Call log, SMS)
 for perm in READ_CONTACTS READ_CALL_LOG READ_SMS SEND_SMS RECEIVE_SMS RECEIVE_MMS RECEIVE_WAP_PUSH \
             READ_PHONE_STATE READ_PHONE_NUMBERS CALL_PHONE POST_NOTIFICATIONS BLUETOOTH_CONNECT BLUETOOTH_ADVERTISE READ_CALENDAR WRITE_CALENDAR \
             WRITE_CONTACTS CAMERA ACCESS_FINE_LOCATION ACCESS_COARSE_LOCATION ACTIVITY_RECOGNITION RECORD_AUDIO \
             READ_MEDIA_IMAGES READ_MEDIA_VIDEO READ_MEDIA_AUDIO WRITE_CALL_LOG; do
-    pm grant com.example.compositorapp "android.permission.$perm" 2>/dev/null || true
+    pm grant dev.enzim.mobile "android.permission.$perm" 2>/dev/null || true
 done
 # Settings → SIMs: mobile data used this month (usage stats access)
-appops set com.example.compositorapp GET_USAGE_STATS allow 2>/dev/null || true
-appops set com.example.compositorapp SCHEDULE_EXACT_ALARM allow 2>/dev/null || true
+appops set dev.enzim.mobile GET_USAGE_STATS allow 2>/dev/null || true
+appops set dev.enzim.mobile SCHEDULE_EXACT_ALARM allow 2>/dev/null || true
 # Android apps' own calls (WhatsApp, Signal…) on the shell's call screen (EnzInCallService)
-appops set com.example.compositorapp MANAGE_ONGOING_CALLS allow 2>/dev/null || true
+appops set dev.enzim.mobile MANAGE_ONGOING_CALLS allow 2>/dev/null || true
 # enzUI is the default SMS app (EnzSms stores incoming texts, the shell's Messages app is the UI;
 # without a default SMS app incoming texts are dropped). Taken over from nobody or the stock
 # Messaging app; another SMS app the user picked is left alone. uninstall.sh gives it back.
 SMS_HOLDER="$(cmd role get-role-holders android.app.role.SMS 2>/dev/null | tr -d '[:space:]')"
 if [ -z "$SMS_HOLDER" ] || [ "$SMS_HOLDER" = "com.android.messaging" ]; then
-    cmd role add-role-holder android.app.role.SMS com.example.compositorapp 2>/dev/null || true
+    cmd role add-role-holder android.app.role.SMS dev.enzim.mobile 2>/dev/null || true
 fi
 
 # enzUI is the browser too (links from Android apps open in the Linux browser, EnzOpen): taken over
 # from nobody or the stock browser; another browser the user picked is left alone
 BROWSER_HOLDER="$(cmd role get-role-holders android.app.role.BROWSER 2>/dev/null | tr -d '[:space:]')"
 if [ -z "$BROWSER_HOLDER" ] || [ "$BROWSER_HOLDER" = "org.lineageos.jelly" ]; then
-    cmd role add-role-holder android.app.role.BROWSER com.example.compositorapp 2>/dev/null || true
+    cmd role add-role-holder android.app.role.BROWSER dev.enzim.mobile 2>/dev/null || true
 fi
 
 # Disable the stock LineageOS apps the shell replaces (100% reversible in uninstall.sh): launcher,
@@ -142,7 +149,7 @@ done
 # the stock Messaging app only while enzUI holds the SMS role. The stock Phone app stays: Telecom's
 # fallback call screen (if enzUI's can't come up, an emergency call included); the shell hides it and
 # its notifications instead.
-[ "$(cmd role get-role-holders android.app.role.SMS 2>/dev/null | tr -d '[:space:]')" = com.example.compositorapp ] \
+[ "$(cmd role get-role-holders android.app.role.SMS 2>/dev/null | tr -d '[:space:]')" = dev.enzim.mobile ] \
     && pm disable-user --user 0 com.android.messaging 2>/dev/null
 
 # Disable Android's swipe-only keyguard when no Android PIN/pattern is set
@@ -168,12 +175,12 @@ for k in lock_screen_show_notifications lock_screen_allow_private_notifications 
 done
 
 # 4. Ensure CompositorActivity has a live listening wayland-0 socket (clean stale sockets from prior boot / Direct Boot)
-if ! grep -q "com.example.compositorapp/files/shared/wayland-0" /proc/net/unix 2>/dev/null; then
-    am force-stop com.example.compositorapp 2>/dev/null || true
-    rm -f /data/user_de/0/com.example.compositorapp/files/shared/wayland-0 \
-          /data/user_de/0/com.example.compositorapp/files/shared/wayland-0.lock \
-          /data/user_de/0/com.example.compositorapp/files/shared/android-bridge.sock
-    am start -n com.example.compositorapp/.CompositorActivity || true
+if ! grep -q "dev.enzim.mobile/files/shared/wayland-0" /proc/net/unix 2>/dev/null; then
+    am force-stop dev.enzim.mobile 2>/dev/null || true
+    rm -f /data/user_de/0/dev.enzim.mobile/files/shared/wayland-0 \
+          /data/user_de/0/dev.enzim.mobile/files/shared/wayland-0.lock \
+          /data/user_de/0/dev.enzim.mobile/files/shared/android-bridge.sock
+    am start -n dev.enzim.mobile/.CompositorActivity || true
 fi
 
 # phone-shell itself is started (and restarted if it exits) by CompositorActivity's supervisor
@@ -190,7 +197,7 @@ echo "=== enzUI Mobile OS ready ==="
         sleep 2; i=$((i + 1))
     done
     echo "$(date '+%T') watchdog: no shell after 90 s, starting the app again" >> /data/local/tmp/enzui-boot.log
-    am force-stop com.example.compositorapp 2>/dev/null
+    am force-stop dev.enzim.mobile 2>/dev/null
     sleep 1
-    am start -n com.example.compositorapp/.CompositorActivity >/dev/null 2>&1
+    am start -n dev.enzim.mobile/.CompositorActivity >/dev/null 2>&1
 ) &

@@ -207,7 +207,7 @@ fn valid_package(p: &str) -> bool {
     p.contains('.')
         && p.len() < 200
         && p.chars().all(|c| c.is_ascii_alphanumeric() || c == '.' || c == '_')
-        && !matches!(p, "android" | "com.android.systemui" | "com.android.phone" | "com.example.compositorapp")
+        && !matches!(p, "android" | "com.android.systemui" | "com.android.phone" | "dev.enzim.mobile")
 }
 
 /// A system change that is a command rather than a setting: nfc / data_saver (on|off), location
@@ -288,7 +288,7 @@ mod tests {
         assert!(action("nfc", "maybe").is_err() && action("reboot", "on").is_err() && action("time_zone", "a b").is_err());
         assert!(valid_package("org.telegram.messenger") && valid_package("com.whatsapp"));
         assert!(!valid_package("android") && !valid_package("com.android.phone") && !valid_package("x; reboot"));
-        assert!(!valid_package("com.example.compositorapp") && !valid_package("a b.c"));
+        assert!(!valid_package("dev.enzim.mobile") && !valid_package("a b.c"));
         assert!(action("notif_block", "android").is_err() && action("notif_allow", "com.x;reboot").is_err());
     }
 

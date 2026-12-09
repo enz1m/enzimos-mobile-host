@@ -2,7 +2,7 @@
 //!
 //! Pure Smithay Wayland compositor rendering directly to Android's ANativeWindow
 //! via EGL/OpenGL ES (zero CPU readback). Linux UI shells (e.g. enzUI) and apps
-//! connect as Wayland clients over `/data/user_de/0/com.example.compositorapp/files/shared/wayland-0`.
+//! connect as Wayland clients over `/data/user_de/0/dev.enzim.mobile/files/shared/wayland-0`.
 
 mod android_apps;
 mod battery;
@@ -17,7 +17,7 @@ mod forward_android;
 mod su;
 
 /// The folder shared with the Linux side (bind-mounted there as /androidcache)
-pub const SHARED_DIR: &str = "/data/user_de/0/com.example.compositorapp/files/shared";
+pub const SHARED_DIR: &str = "/data/user_de/0/dev.enzim.mobile/files/shared";
 mod perf_hint;
 mod hardware_bridge;
 mod input;

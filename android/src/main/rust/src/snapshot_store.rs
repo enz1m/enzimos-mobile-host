@@ -6,7 +6,7 @@ use std::path::PathBuf;
 
 use serde::{Deserialize, Serialize};
 
-const DIR: &str = "/data/user_de/0/com.example.compositorapp/files/shared/snapshots";
+const DIR: &str = "/data/user_de/0/dev.enzim.mobile/files/shared/snapshots";
 const MAGIC: &[u8] = b"ENZS1\n";
 const KEEP: usize = 6;
 

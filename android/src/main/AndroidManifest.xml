@@ -61,7 +61,7 @@
     <uses-permission android:name="android.permission.PACKAGE_USAGE_STATS" />
     <uses-permission android:name="android.permission.READ_PHONE_STATE" />
     <!-- Call screening (EnzCallScreen): the caller's audio out of a call, a greeting into it;
-         privileged (privapp-permissions-compositorapp.xml) -->
+         privileged (privapp-permissions-enzim-mobile.xml) -->
     <uses-permission android:name="android.permission.CALL_AUDIO_INTERCEPTION" />
     <uses-permission android:name="android.permission.CAPTURE_AUDIO_OUTPUT" />
     <!-- Hotspot (EnzHotspot): tethering and its settings; privileged -->
@@ -257,12 +257,12 @@
         <!-- What enzUI shares with an Android app (EnzShare): its files, by a per-file grant -->
         <provider
             android:name=".EnzShareProvider"
-            android:authorities="com.example.compositorapp.share"
+            android:authorities="dev.enzim.mobile.share"
             android:exported="false"
             android:grantUriPermissions="true" />
         <provider
             android:name=".EnzMmsFileProvider"
-            android:authorities="com.example.compositorapp.mms"
+            android:authorities="dev.enzim.mobile.mms"
             android:exported="false"
             android:grantUriPermissions="true" />
         <service
@@ -329,7 +329,7 @@
              here; call() refuses every caller but root and ourselves -->
         <provider
             android:name=".VdBridge"
-            android:authorities="com.example.compositorapp.vd"
+            android:authorities="dev.enzim.mobile.vd"
             android:exported="true" />
     </application>
 

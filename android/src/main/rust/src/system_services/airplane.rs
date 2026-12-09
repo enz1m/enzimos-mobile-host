@@ -57,7 +57,7 @@ pub fn get_receiver() -> &'static Mutex<Receiver<AirplaneModeUpdate>> {
 
 /// JNI callback from AirplaneModeController.onAirplaneModeStateChanged
 #[no_mangle]
-pub extern "system" fn Java_com_example_compositorapp_AirplaneModeController_onAirplaneModeStateChanged(
+pub extern "system" fn Java_dev_enzim_mobile_AirplaneModeController_onAirplaneModeStateChanged(
     env: JNIEnv,
     obj: JObject,
     enabled: jboolean,

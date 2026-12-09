@@ -175,7 +175,7 @@ impl Session {
             // single-quoted: an inner-class activity's `$` (Settings$BlueToothPairingActivity) was
             // expanded by su's shell, which opened the app's main screen instead (valid_component
             // allows no quote, so nothing can leave the quotes)
-            "CLASSPATH={apk} exec app_process /system/bin com.example.compositorapp.VdHelper serve '{component}' {w_px} {h_px} {dpi} {slot}"
+            "CLASSPATH={apk} exec app_process /system/bin dev.enzim.mobile.VdHelper serve '{component}' {w_px} {h_px} {dpi} {slot}"
         );
         // (vfork spawn: a fork in this many-threaded process could hang before exec)
         let mut child = crate::su::spawn_piped(&script)?;

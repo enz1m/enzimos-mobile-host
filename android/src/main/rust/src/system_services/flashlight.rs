@@ -58,7 +58,7 @@ pub fn get_receiver() -> &'static Mutex<Receiver<FlashlightUpdate>> {
 
 /// JNI callback from FlashlightController.onFlashlightStateChanged
 #[no_mangle]
-pub extern "system" fn Java_com_example_compositorapp_FlashlightController_onFlashlightStateChanged(
+pub extern "system" fn Java_dev_enzim_mobile_FlashlightController_onFlashlightStateChanged(
     env: JNIEnv,
     obj: JObject,
     enabled: jboolean,

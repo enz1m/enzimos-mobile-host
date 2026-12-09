@@ -72,7 +72,7 @@ pub(crate) fn root_phone_output(op: &str, sub_id: i32, arg: &str) -> Result<Stri
         .filter(|a| a.chars().all(|c| c.is_ascii_alphanumeric() || "/._-=~".contains(c)))
         .ok_or("no APK path")?;
     let out = run_su(&format!(
-        "CLASSPATH={apk} app_process /system/bin com.example.compositorapp.EnzPhoneRoot {op} {sub_id} {arg}"
+        "CLASSPATH={apk} app_process /system/bin dev.enzim.mobile.EnzPhoneRoot {op} {sub_id} {arg}"
     ))?;
     let last = out.lines().last().unwrap_or("").trim().to_owned();
     if last == "ok" {

@@ -4,7 +4,7 @@ use super::*;
 
 /// JNI push from AndroidSettingsMonitor: volumes, ringer, DND, mobile data, screen timeout
 #[no_mangle]
-pub extern "C" fn Java_com_example_compositorapp_AndroidSettingsMonitor_onAndroidSettings(
+pub extern "C" fn Java_dev_enzim_mobile_AndroidSettingsMonitor_onAndroidSettings(
     mut env: JNIEnv,
     _class: JClass,
     json: jni::objects::JString,
@@ -56,7 +56,7 @@ pub extern "C" fn Java_com_example_compositorapp_AndroidSettingsMonitor_onAndroi
 /// to text someone ("open_messages:<number>"), to dial ("open_phone:<number>") or to open
 /// something (EnzOpen: "open_uri:", "open_file:", "open_clock:"). Only these pass.
 #[no_mangle]
-pub extern "C" fn Java_com_example_compositorapp_CompositorActivity_onShellGesture(
+pub extern "C" fn Java_dev_enzim_mobile_CompositorActivity_onShellGesture(
     mut env: JNIEnv,
     _class: JClass,
     gesture: jni::objects::JString,
@@ -104,7 +104,7 @@ pub extern "C" fn Java_com_example_compositorapp_CompositorActivity_onShellGestu
 
 /// JNI callback from CompositorActivity.reportDisplayCutout()
 #[no_mangle]
-pub extern "C" fn Java_com_example_compositorapp_CompositorActivity_onTopEdgePull(
+pub extern "C" fn Java_dev_enzim_mobile_CompositorActivity_onTopEdgePull(
     _env: JNIEnv,
     _class: JClass,
 ) {
@@ -129,7 +129,7 @@ pub extern "C" fn Java_com_example_compositorapp_CompositorActivity_onTopEdgePul
 }
 
 #[no_mangle]
-pub extern "C" fn Java_com_example_compositorapp_CompositorActivity_onDisplayCutoutChanged(
+pub extern "C" fn Java_dev_enzim_mobile_CompositorActivity_onDisplayCutoutChanged(
     env: JNIEnv,
     class: JClass,
     safe_top_px: jint,
@@ -148,7 +148,7 @@ pub extern "C" fn Java_com_example_compositorapp_CompositorActivity_onDisplayCut
 /// JNI: a phone services event (location fix, sensor reading, call list, …) → only the
 /// "phone" topic (enzim-phoned); the bridge doesn't look inside
 #[no_mangle]
-pub extern "C" fn Java_com_example_compositorapp_CompositorActivity_onServiceEvent(
+pub extern "C" fn Java_dev_enzim_mobile_CompositorActivity_onServiceEvent(
     mut env: JNIEnv,
     _class: JClass,
     json: JString,
@@ -165,7 +165,7 @@ pub extern "C" fn Java_com_example_compositorapp_CompositorActivity_onServiceEve
 }
 
 #[no_mangle]
-pub extern "C" fn Java_com_example_compositorapp_VdBridge_nativeFrameAvailable(_env: JNIEnv, _class: JClass, slot: jni::sys::jint) {
+pub extern "C" fn Java_dev_enzim_mobile_VdBridge_nativeFrameAvailable(_env: JNIEnv, _class: JClass, slot: jni::sys::jint) {
     if (0..32).contains(&slot) {
         VD_FRAME.fetch_or(1 << slot, Ordering::AcqRel);
     }
@@ -174,7 +174,7 @@ pub extern "C" fn Java_com_example_compositorapp_VdBridge_nativeFrameAvailable(_
 
 /// JNI callback from CompositorActivity when screen turns off -> pause render/poll & lock UI
 #[no_mangle]
-pub extern "C" fn Java_com_example_compositorapp_CompositorActivity_onScreenLocked(
+pub extern "C" fn Java_dev_enzim_mobile_CompositorActivity_onScreenLocked(
     env: JNIEnv,
     class: JClass,
 ) {
@@ -197,7 +197,7 @@ pub extern "C" fn Java_com_example_compositorapp_CompositorActivity_onScreenLock
 
 /// JNI callback from CompositorActivity when screen wakes -> resume render/poll & biometrics
 #[no_mangle]
-pub extern "C" fn Java_com_example_compositorapp_CompositorActivity_onScreenWoke(
+pub extern "C" fn Java_dev_enzim_mobile_CompositorActivity_onScreenWoke(
     env: JNIEnv,
     class: JClass,
 ) {
@@ -213,7 +213,7 @@ pub extern "C" fn Java_com_example_compositorapp_CompositorActivity_onScreenWoke
 
 /// JNI callback from EnzNotificationListener -> 0%-polling live Android notifications!
 #[no_mangle]
-pub extern "C" fn Java_com_example_compositorapp_CompositorActivity_onNotificationsJsonUpdated(
+pub extern "C" fn Java_dev_enzim_mobile_CompositorActivity_onNotificationsJsonUpdated(
     mut env: JNIEnv,
     class: JClass,
     json_j: JString,
@@ -237,7 +237,7 @@ pub extern "C" fn Java_com_example_compositorapp_CompositorActivity_onNotificati
 
 /// JNI callback from EnzInCallService -> updates live call state above Lockscreen
 #[no_mangle]
-pub extern "C" fn Java_com_example_compositorapp_CompositorActivity_onCallStateChanged(
+pub extern "C" fn Java_dev_enzim_mobile_CompositorActivity_onCallStateChanged(
     mut env: JNIEnv,
     class: JClass,
     state_j: JString,
@@ -299,7 +299,7 @@ pub extern "C" fn Java_com_example_compositorapp_CompositorActivity_onCallStateC
 
 /// JNI: hardware / gesture BACK reached the activity -> compositor Back action
 #[no_mangle]
-pub extern "C" fn Java_com_example_compositorapp_CompositorActivity_onHardwareBack(
+pub extern "C" fn Java_dev_enzim_mobile_CompositorActivity_onHardwareBack(
     _env: JNIEnv,
     _class: JClass,
 ) {
@@ -308,7 +308,7 @@ pub extern "C" fn Java_com_example_compositorapp_CompositorActivity_onHardwareBa
 
 /// Volume up + volume down together (the power key never reaches us): a screenshot
 #[no_mangle]
-pub extern "C" fn Java_com_example_compositorapp_CompositorActivity_onHardwareScreenshot(
+pub extern "C" fn Java_dev_enzim_mobile_CompositorActivity_onHardwareScreenshot(
     _env: JNIEnv,
     _class: JClass,
 ) {
@@ -316,7 +316,7 @@ pub extern "C" fn Java_com_example_compositorapp_CompositorActivity_onHardwareSc
 }
 
 #[no_mangle]
-pub extern "C" fn Java_com_example_compositorapp_CompositorActivity_onAndroidClipboardText(
+pub extern "C" fn Java_dev_enzim_mobile_CompositorActivity_onAndroidClipboardText(
     mut env: JNIEnv,
     _class: JClass,
     text: JString,
@@ -327,7 +327,7 @@ pub extern "C" fn Java_com_example_compositorapp_CompositorActivity_onAndroidCli
 }
 
 #[no_mangle]
-pub extern "C" fn Java_com_example_compositorapp_CompositorActivity_onHardwareVolumeKey(
+pub extern "C" fn Java_dev_enzim_mobile_CompositorActivity_onHardwareVolumeKey(
     env: JNIEnv,
     class: JClass,
     delta_percent: jint,
@@ -338,7 +338,7 @@ pub extern "C" fn Java_com_example_compositorapp_CompositorActivity_onHardwareVo
 
 /// JNI callback from CompositorActivity BiometricPrompt result
 #[no_mangle]
-pub extern "C" fn Java_com_example_compositorapp_CompositorActivity_onBiometricResult(
+pub extern "C" fn Java_dev_enzim_mobile_CompositorActivity_onBiometricResult(
     env: JNIEnv,
     class: JClass,
     success: jboolean,
@@ -351,7 +351,7 @@ pub extern "C" fn Java_com_example_compositorapp_CompositorActivity_onBiometricR
 
 /// JNI callback from CompositorActivity reporting whether strong biometrics are enrolled
 #[no_mangle]
-pub extern "C" fn Java_com_example_compositorapp_CompositorActivity_onBiometricAvailabilityChanged(
+pub extern "C" fn Java_dev_enzim_mobile_CompositorActivity_onBiometricAvailabilityChanged(
     env: JNIEnv,
     class: JClass,
     available: jboolean,
@@ -371,7 +371,7 @@ pub extern "C" fn Java_com_example_compositorapp_CompositorActivity_onBiometricA
 /// JNI callback from CompositorActivity: Android's user is (still) locked after a reboot, or
 /// was just unlocked
 #[no_mangle]
-pub extern "C" fn Java_com_example_compositorapp_CompositorActivity_onUserLockChanged(
+pub extern "C" fn Java_dev_enzim_mobile_CompositorActivity_onUserLockChanged(
     env: JNIEnv,
     class: JClass,
     locked: jboolean,

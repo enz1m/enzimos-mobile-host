@@ -1,4 +1,4 @@
-package com.example.compositorapp;
+package dev.enzim.mobile;
 import java.util.*;
 import java.nio.charset.StandardCharsets;
 public class MmsPduTest {

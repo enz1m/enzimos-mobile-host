@@ -32,7 +32,7 @@ impl WaylandCompositor {
         // Socket setup in the app's shared dir (writable under SELinux Enforcing; the chroot's
         // /androidcache). Not the cache dir: Android empties that when storage runs low (installd
         // "Purging …"), and the sockets went with it: no shell could connect any more
-        let socket_dir = "/data/user_de/0/com.example.compositorapp/files/shared";
+        let socket_dir = "/data/user_de/0/dev.enzim.mobile/files/shared";
         let socket_path = format!("{}/wayland-0", socket_dir);
 
         log::info!("Setting up Wayland socket at {}", socket_path);

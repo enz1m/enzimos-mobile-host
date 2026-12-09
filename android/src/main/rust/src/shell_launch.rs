@@ -72,7 +72,7 @@ fi
 # the app's shared dir (files/shared in device-protected storage, made by the app with its SELinux
 # label: it is there before the first unlock after a reboot; not its cache dir,
 # which Android empties when storage runs low: the compositor's sockets went with it)
-shared=/data/user_de/0/com.example.compositorapp/files/shared
+shared=/data/user_de/0/dev.enzim.mobile/files/shared
 mkdir -p $mnt/media/sdcard $mnt/var/cache $mnt/androidcache
 # (made by the compositor before it starts the shell; Linux users write there too). Sticky: the
 # apps run as an ordinary user (enzui-app-launch), which must not remove or replace the compositor's

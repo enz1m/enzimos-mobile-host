@@ -24,14 +24,14 @@ done
 device_config delete privacy camera_mic_icons_enabled 2>/dev/null || true
 device_config delete privacy location_indicators_enabled 2>/dev/null || true
 # Calls: hand the Dialer role back to the stock Phone app (its call screen)
-if [ "$(cmd role get-role-holders android.app.role.DIALER 2>/dev/null | tr -d '[:space:]')" = "com.example.compositorapp" ]; then
+if [ "$(cmd role get-role-holders android.app.role.DIALER 2>/dev/null | tr -d '[:space:]')" = "dev.enzim.mobile" ]; then
     cmd role add-role-holder android.app.role.DIALER com.android.dialer 2>/dev/null || true
 fi
 # Links: the browser role back to the stock browser
-if [ "$(cmd role get-role-holders android.app.role.BROWSER 2>/dev/null | tr -d '[:space:]')" = "com.example.compositorapp" ]; then
+if [ "$(cmd role get-role-holders android.app.role.BROWSER 2>/dev/null | tr -d '[:space:]')" = "dev.enzim.mobile" ]; then
     cmd role add-role-holder android.app.role.BROWSER org.lineageos.jelly 2>/dev/null || true
 fi
 # Texts: hand the SMS role back to the stock Messaging app (else incoming texts would be dropped)
-if [ "$(cmd role get-role-holders android.app.role.SMS 2>/dev/null | tr -d '[:space:]')" = "com.example.compositorapp" ]; then
+if [ "$(cmd role get-role-holders android.app.role.SMS 2>/dev/null | tr -d '[:space:]')" = "dev.enzim.mobile" ]; then
     cmd role add-role-holder android.app.role.SMS com.android.messaging 2>/dev/null || true
 fi
