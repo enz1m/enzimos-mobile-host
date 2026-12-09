@@ -725,7 +725,8 @@ impl CompositorRenderer {
                 let (bc, bu) = analyze_row(&bottom);
                 e.state[0].sample(tc, tu, fresh);
                 e.state[1].sample(bc, bu, fresh);
-                let (tl, bl) = (luminance(tc), luminance(bc));
+                // (the ink follows the bars' steady colours, not the raw rows)
+                let (tl, bl) = (luminance(e.state[0].target), luminance(e.state[1].target));
                 // hysteresis around mid grey, so a 50 % grey header doesn't flip the clock's colour
                 let prev = if fresh { (tl > 0.5, bl > 0.5) } else { e.tint };
                 let light = |l: f32, was: bool| if was { l > 0.42 } else { l > 0.58 };

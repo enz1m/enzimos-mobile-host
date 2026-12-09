@@ -63,37 +63,48 @@ pub(super) fn luminance(c: [f32; 4]) -> f32 {
     0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2]
 }
 
-/// One bar's fill: stretch the app's edge row, or a flat colour easing toward its target
+/// One bar's fill: the app's edge row stretched while it opens, then one steady flat colour.
+/// The colour follows the app's own chrome (a solid edge row, two samples in a row agreeing),
+/// never busy content (a video, photos scrolling under the bar): that keeps the colour it has
 #[derive(Clone, Copy, Debug)]
 pub(super) struct EdgeState {
     pub(super) stretch: bool,
-    /// a mode change waits for a second sample that agrees (no flapping while content scrolls)
-    pub(super) pending: Option<bool>,
+    /// a solid colour seen once, applied when the next sample agrees (no flicker while content
+    /// passes under the edge)
+    pub(super) pending: Option<[f32; 4]>,
     pub(super) color: [f32; 4],
     pub(super) target: [f32; 4],
 }
 
+/// The bar behind busy content (no solid edge yet): black, as a phone's bar band
+const BUSY_EDGE: [f32; 4] = [0.0, 0.0, 0.0, 1.0];
+
 impl EdgeState {
     pub(super) fn new() -> Self {
-        Self { stretch: true, pending: None, color: [0.0, 0.0, 0.0, 1.0], target: [0.0, 0.0, 0.0, 1.0] }
+        Self { stretch: true, pending: None, color: BUSY_EDGE, target: BUSY_EDGE }
     }
 
     pub(super) fn sample(&mut self, color: [f32; 4], uniform: bool, fresh: bool) {
-        self.target = color;
         if fresh {
-            // first sample for this app: take it as is
-            self.stretch = uniform;
-            self.color = color;
+            // first sample for this app: its edge colour when solid, else the busy-content bar
+            self.stretch = false;
+            self.color = if uniform { color } else { BUSY_EDGE };
+            self.target = self.color;
             self.pending = None;
-        } else if uniform != self.stretch {
-            if self.pending == Some(uniform) {
-                self.stretch = uniform;
-                self.pending = None;
-            } else {
-                self.pending = Some(uniform);
-            }
+            return;
+        }
+        if !uniform {
+            self.pending = None;
+            return;
+        }
+        let near = |a: [f32; 4], b: [f32; 4]| (0..3).all(|k| (a[k] - b[k]).abs() <= 0.04);
+        if near(color, self.target) {
+            self.pending = None;
+        } else if self.pending.is_some_and(|p| near(p, color)) {
+            self.target = color;
+            self.pending = None;
         } else {
-            self.pending = None;
+            self.pending = Some(color);
         }
     }
 

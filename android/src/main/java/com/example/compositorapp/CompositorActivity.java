@@ -135,8 +135,18 @@ public class CompositorActivity extends NativeActivity {
                         public void onAuthenticationFailed() {
                             // a finger that isn't enrolled: the sensor keeps listening
                             Log.i(TAG, "Fingerprint not recognised");
-                            triggerHaptic(35);
+                            hapticReject();
                             try { onBiometricResult(false); } catch (Throwable ignored) {}
+                        }
+                        @Override
+                        public void onAuthenticationHelp(int helpCode, CharSequence helpString) {
+                            // a read that didn't count (partial, too fast, a dirty sensor): the
+                            // same light tick as an unknown finger; the sensor keeps listening
+                            if (helpCode >= android.hardware.fingerprint.FingerprintManager.FINGERPRINT_ACQUIRED_PARTIAL
+                                    && helpCode <= android.hardware.fingerprint.FingerprintManager.FINGERPRINT_ACQUIRED_TOO_FAST) {
+                                Log.i(TAG, "Fingerprint read didn't count (" + helpCode + ")");
+                                hapticReject();
+                            }
                         }
                         @Override
                         public void onAuthenticationError(int errorCode, CharSequence errString) {
@@ -147,6 +157,10 @@ public class CompositorActivity extends NativeActivity {
                                 return;
                             }
                             Log.w(TAG, "Fingerprint error " + errorCode + ": " + errString);
+                            if (errorCode == android.hardware.fingerprint.FingerprintManager.FINGERPRINT_ERROR_LOCKOUT
+                                    || errorCode == android.hardware.fingerprint.FingerprintManager.FINGERPRINT_ERROR_LOCKOUT_PERMANENT) {
+                                hapticReject();
+                            }
                             try { onBiometricResult(false); } catch (Throwable ignored) {}
                         }
                     }, null);
@@ -748,17 +762,75 @@ public class CompositorActivity extends NativeActivity {
         EnzNotificationListener.dismissAll();
     }
 
+    /**
+     * A haptic for the shell's and the compositor's requests. The old one-shot of `durationMs` at
+     * full strength felt harsh, so the duration now picks a tuned effect, played lightly (the
+     * motor's primitives, scaled): up to 8 ms a key tap, 9–14 a tick (arming, snapping), 15–24 a
+     * click (a confirmation), 25–39 a firm click, 40 and over the error double click (a wrong PIN).
+     */
     public static void triggerHaptic(int durationMs) {
+        if (durationMs <= 8) {
+            playHaptic(new int[] { VibrationEffect.Composition.PRIMITIVE_TICK }, new float[] { 0.45f }, new int[] { 0 }, VibrationEffect.EFFECT_TICK, durationMs);
+        } else if (durationMs <= 14) {
+            playHaptic(new int[] { VibrationEffect.Composition.PRIMITIVE_TICK }, new float[] { 0.75f }, new int[] { 0 }, VibrationEffect.EFFECT_TICK, durationMs);
+        } else if (durationMs <= 24) {
+            playHaptic(new int[] { VibrationEffect.Composition.PRIMITIVE_CLICK }, new float[] { 0.5f }, new int[] { 0 }, VibrationEffect.EFFECT_CLICK, durationMs);
+        } else if (durationMs <= 39) {
+            playHaptic(new int[] { VibrationEffect.Composition.PRIMITIVE_CLICK }, new float[] { 0.75f }, new int[] { 0 }, VibrationEffect.EFFECT_CLICK, durationMs);
+        } else {
+            playHaptic(new int[] { VibrationEffect.Composition.PRIMITIVE_CLICK, VibrationEffect.Composition.PRIMITIVE_CLICK },
+                new float[] { 0.6f, 0.6f }, new int[] { 0, 80 }, VibrationEffect.EFFECT_DOUBLE_CLICK, 30);
+        }
+    }
+
+    private static long sLastReject;
+
+    /** A finger the sensor didn't take (not enrolled, or a partial read): two light ticks */
+    static void hapticReject() {
+        long now = android.os.SystemClock.uptimeMillis();
+        // (a help and a failure for the same touch play once)
+        if (now - sLastReject < 400) return;
+        sLastReject = now;
+        playHaptic(new int[] { VibrationEffect.Composition.PRIMITIVE_TICK, VibrationEffect.Composition.PRIMITIVE_TICK },
+            new float[] { 0.6f, 0.6f }, new int[] { 0, 70 }, VibrationEffect.EFFECT_DOUBLE_CLICK, 12);
+    }
+
+    /**
+     * Primitives (scale, delay before each) where the motor has them; else Android's predefined
+     * effect; else a short one-shot at a moderate strength
+     */
+    private static void playHaptic(int[] prims, float[] scales, int[] delays, int predefined, int fallbackMs) {
         CompositorActivity act = sInstance;
         if (act == null) return;
         try {
             Vibrator v = (Vibrator) act.getSystemService(Context.VIBRATOR_SERVICE);
-            if (v != null && v.hasVibrator()) {
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                    v.vibrate(VibrationEffect.createOneShot(durationMs, VibrationEffect.DEFAULT_AMPLITUDE));
+            if (v == null || !v.hasVibrator()) return;
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R && v.areAllPrimitivesSupported(prims)) {
+                VibrationEffect.Composition c = VibrationEffect.startComposition();
+                for (int i = 0; i < prims.length; i++) c.addPrimitive(prims[i], scales[i], delays[i]);
+                v.vibrate(c.compose());
+            } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                // (motors without composition: each step as Android's tuned tick or click, at its
+                // delay, so two light ticks stay two light ticks)
+                if (prims.length == 1) {
+                    v.vibrate(VibrationEffect.createPredefined(predefined));
                 } else {
-                    v.vibrate(durationMs);
+                    android.os.Handler h = new android.os.Handler(android.os.Looper.getMainLooper());
+                    long at = 0;
+                    for (int i = 0; i < prims.length; i++) {
+                        at += delays[i];
+                        final int effect = prims[i] == VibrationEffect.Composition.PRIMITIVE_TICK
+                            ? VibrationEffect.EFFECT_TICK : VibrationEffect.EFFECT_CLICK;
+                        h.postDelayed(() -> {
+                            try { v.vibrate(VibrationEffect.createPredefined(effect)); } catch (Exception ignored) {}
+                        }, at);
+                    }
                 }
+            } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                int amp = v.hasAmplitudeControl() ? 110 : VibrationEffect.DEFAULT_AMPLITUDE;
+                v.vibrate(VibrationEffect.createOneShot(Math.min(fallbackMs, 20), amp));
+            } else {
+                v.vibrate(Math.min(fallbackMs, 20));
             }
         } catch (Exception e) {
             Log.w(TAG, "Haptic failed: " + e.getMessage());
