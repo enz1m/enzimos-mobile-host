@@ -640,6 +640,7 @@ pub(crate) fn handle_client(
                     BridgeCommand::AndroidLockStatus => super::fingerprint::android_lock("status", None),
                     BridgeCommand::ClearAndroidPin { pin } => super::fingerprint::android_lock("clear", Some(&pin.0)),
                     BridgeCommand::SetAndroidPin { pin } => super::fingerprint::android_lock("set", Some(&pin.0)),
+                    BridgeCommand::ChangeAndroidPin { old, new } => super::fingerprint::android_lock_change(&old.0, &new.0),
                     BridgeCommand::OpenBiometricEnroll => {
                         call_activity_static_void("openBiometricEnroll")
                     }

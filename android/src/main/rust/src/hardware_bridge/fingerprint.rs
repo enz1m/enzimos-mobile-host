@@ -218,8 +218,22 @@ pub(crate) fn android_lock(mode: &'static str, pin: Option<&str>) -> Result<(), 
     lock_helper(mode, pin, "android_lock")
 }
 
+/// Change Android's PIN in place (`EnzUnlockRoot change`: the current one, then the new one, on
+/// stdin): answered as an `android_lock:<line>` gesture
+pub(crate) fn android_lock_change(old: &str, new: &str) -> Result<(), String> {
+    if !digits_ok(new) {
+        return Err("PIN digits only".to_owned());
+    }
+    lock_helper("change", Some(&format!("{old}\n{new}")), "android_lock")
+}
+
+fn digits_ok(pin: &str) -> bool {
+    pin.chars().all(|c| c.is_ascii_digit()) && !pin.is_empty() && pin.len() <= 16
+}
+
 fn lock_helper(mode: &'static str, pin: Option<&str>, prefix: &'static str) -> Result<(), String> {
-    if pin.is_some_and(|pin| !pin.chars().all(|c| c.is_ascii_digit()) || pin.is_empty() || pin.len() > 16) {
+    // (`change` carries two PINs, a line each)
+    if pin.is_some_and(|pin| !pin.split('\n').all(digits_ok)) {
         return Err("PIN digits only".to_owned());
     }
     let apk = apk_path()

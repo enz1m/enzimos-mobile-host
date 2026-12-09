@@ -20,6 +20,9 @@ import java.lang.reflect.Method;
  *   clear    the PIN on stdin; checks it, then removes Android's screen lock:
  *            ok | wrongpin <timeout ms> | notpin | err …
  *   set      a new PIN on stdin, only while there is no screen lock: ok | notnone | err …
+ *   change   the current PIN, then the new one (two lines): checks the current one and puts the
+ *            new one in its place, as Android's Settings changes a PIN (fingerprints stay):
+ *            ok | wrongpin <timeout ms> | notpin | err …
  *
  * Android's lock settings check the PIN (gatekeeper, with its own throttling); a match is what
  * unlocks the user's credential-encrypted storage, exactly as when Android's own lock screen checks it.
@@ -36,8 +39,14 @@ public final class EnzUnlockRoot {
                 return;
             }
             String pin;
+            String next = null;
             try (BufferedReader in = new BufferedReader(new InputStreamReader(System.in))) {
                 pin = in.readLine();
+                if (mode.equals("change")) next = in.readLine();
+            }
+            if (mode.equals("change") && (next == null || next.length() < 4 || !next.chars().allMatch(Character::isDigit))) {
+                emit("err no new pin");
+                return;
             }
             if (pin == null || pin.isEmpty() || !pin.chars().allMatch(Character::isDigit)) {
                 emit("err no pin");
@@ -56,7 +65,7 @@ public final class EnzUnlockRoot {
                 emit(Boolean.FALSE.equals(done) ? "err Android refused" : "ok");
                 return;
             }
-            if (mode.equals("clear") && !credentialType(locks).equals("pin")) {
+            if ((mode.equals("clear") || mode.equals("change")) && !credentialType(locks).equals("pin")) {
                 zeroize(credClass, cred);
                 emit("notpin");
                 return;
@@ -73,6 +82,18 @@ public final class EnzUnlockRoot {
             if (!(Boolean) rc.getMethod("isMatched").invoke(r)) {
                 zeroize(credClass, cred);
                 emit("wrongpin " + rc.getMethod("getTimeout").invoke(r));
+                return;
+            }
+            if (mode.equals("change")) {
+                // the new PIN in place of the old, the old as proof (biometrics stay enrolled)
+                Method set = setLockCredential(locks);
+                if (set == null) { zeroize(credClass, cred); emit("err this Android has no setLockCredential"); return; }
+                Object fresh = credClass.getMethod("createPin", CharSequence.class).invoke(null, next);
+                next = null;
+                Object done = set.invoke(locks, fresh, cred, 0);
+                zeroize(credClass, cred);
+                zeroize(credClass, fresh);
+                emit(Boolean.FALSE.equals(done) ? "err Android refused" : "ok");
                 return;
             }
             if (mode.equals("clear")) {

@@ -576,6 +576,9 @@ pub(crate) enum BridgeCommand {
     /// Set Android's screen-lock PIN (only while it has none); answered by an
     /// `android_lock:<ok | notnone | err …>` gesture
     SetAndroidPin { pin: Secret },
+    /// Change Android's screen-lock PIN in place (the current one checked first; fingerprints
+    /// stay); answered by an `android_lock:<ok | wrongpin <ms> | notpin | err …>` gesture
+    ChangeAndroidPin { old: Secret, new: Secret },
     CallAnswer,
     CallHangup,
     CallSetMute { muted: bool },
