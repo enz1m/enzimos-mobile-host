@@ -152,6 +152,10 @@ done
 [ "$(cmd role get-role-holders android.app.role.SMS 2>/dev/null | tr -d '[:space:]')" = dev.enzim.mobile ] \
     && pm disable-user --user 0 com.android.messaging 2>/dev/null
 
+# LineageOS's Trust onboarding ("Discover Trust") marked as seen: its screens are Android's
+# Settings, which enzUI replaces (the app's notification listener hides the rest of Trust's notices)
+content insert --uri content://lineagesettings/system --bind name:s:trust_interface_hinted --bind value:s:1 2>/dev/null || true
+
 # Disable Android's swipe-only keyguard when no Android PIN/pattern is set
 # (safe no-op if the user has configured an Android PIN/pattern/password)
 locksettings set-disabled true 2>/dev/null || true

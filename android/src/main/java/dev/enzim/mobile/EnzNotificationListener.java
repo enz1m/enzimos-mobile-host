@@ -67,6 +67,23 @@ public class EnzNotificationListener extends NotificationListenerService {
     private static final java.util.List<String> STOCK_SMS = java.util.Arrays.asList(
             "com.android.messaging", "com.google.android.apps.messaging");
 
+    /**
+     * Android's notices that mean nothing on enzimOS: LineageOS's Trust ("Discover Trust" and its
+     * warnings: about Android's own settings screens, which enzUI replaces). Left out of the shell's
+     * list and dismissed on Android's side. (package, channel)
+     */
+    private static final String[][] NOT_FOR_ENZUI = {
+        {"android", "TrustInterface"},
+    };
+
+    static boolean notForEnzui(StatusBarNotification sbn) {
+        String ch = sbn.getNotification() != null ? sbn.getNotification().getChannelId() : null;
+        for (String[] r : NOT_FOR_ENZUI) {
+            if (r[0].equals(sbn.getPackageName()) && r[1].equals(ch)) return true;
+        }
+        return false;
+    }
+
     private boolean replacedByEnzui(String pkg, RoleManager roles) {
         if (roles == null || android.os.Build.VERSION.SDK_INT < 29) return false;
         try {
@@ -93,6 +110,12 @@ public class EnzNotificationListener extends NotificationListenerService {
                     Notification n = sbn.getNotification();
                     if (n == null || n.extras == null) continue;
                     if (replacedByEnzui(sbn.getPackageName(), roles)) continue;
+                    if (notForEnzui(sbn)) {
+                        if (sbn.isClearable()) {
+                            try { cancelNotification(sbn.getKey()); } catch (Exception ignored) {}
+                        }
+                        continue;
+                    }
                     // an app's incoming call: the call screen shows it
                     if (EnzAppCalls.onCallScreen(this, sbn)) continue;
                     Bundle ex = n.extras;
