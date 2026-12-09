@@ -1134,6 +1134,8 @@ pub struct BackIndicator {
     pub released: Option<(std::time::Instant, bool)>,
 }
 
+/// How far above the finger the bubble sits (logical px)
+pub const BACK_LIFT: f64 = 64.0;
 /// How far (logical px) a Back swipe goes before it counts
 pub const BACK_COMMIT: f64 = 80.0;
 /// How long the bubble takes to leave after the finger lifts
@@ -1163,7 +1165,9 @@ impl BackIndicator {
         // from just outside the edge to 14 px in
         let inset = -size + (size + 14.0) * t;
         let x = if self.left { inset } else { screen_w - size - inset };
-        (x, self.y - size / 2.0, scale, alpha)
+        // above the finger, where it can be seen (not under the thumb); kept off the status bar
+        let y = (self.y - BACK_LIFT - size / 2.0).max(SHELL_STATUS_BAR_H as f64 + 8.0);
+        (x, y, scale, alpha)
     }
 
     pub fn done(&self) -> bool {
