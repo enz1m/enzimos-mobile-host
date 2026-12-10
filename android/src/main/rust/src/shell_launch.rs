@@ -140,13 +140,31 @@ fi
 # Android's transient status bar (shown, empty, for a moment when a swipe from the top edge pulls
 # our Control Center) is drawn see-through: a fabricated overlay makes its colour fully clear, so it
 # isn't seen as a faded band over our top bar. It stays across reboots; SystemUI reads it when it
-# starts (the next reboot after the first install)
+# starts, so it is restarted once when an overlay is new (below)
+restart_sysui=""
 ov=com.android.shell:EnzClearTransientBars
 if ! cmd overlay list android 2>/dev/null | grep -q "\[x\] $ov"; then
   cmd overlay fabricate --target android --name EnzClearTransientBars \
     android:color/system_bar_background_semi_transparent 0x1c 0x00000000 >/dev/null 2>&1
   cmd overlay enable --user 0 $ov >/dev/null 2>&1
   echo "$(date '+%T') shell launch: clear transient bars overlay on" >> /data/local/tmp/enzui-boot.log
+  restart_sysui=1
+fi
+# SystemUI's privacy dot off: the shell shows its own camera / microphone / location indicators.
+# DeviceConfig turns the dot off up to Android 16 (privacy.rs); Android 17 shows it for location
+# whatever DeviceConfig says, so the dot itself is switched off.
+ov=com.android.shell:EnzNoPrivacyDot
+if ! cmd overlay list com.android.systemui 2>/dev/null | grep -q "\[x\] $ov"; then
+  cmd overlay fabricate --target com.android.systemui --name EnzNoPrivacyDot \
+    com.android.systemui:bool/config_enablePrivacyDot 0x12 0x0 >/dev/null 2>&1
+  cmd overlay enable --user 0 $ov >/dev/null 2>&1
+  echo "$(date '+%T') shell launch: privacy dot overlay on" >> /data/local/tmp/enzui-boot.log
+  restart_sysui=1
+fi
+# (Android starts SystemUI again at once; the status bar's disable flags are kept by the system)
+if [ -n "$restart_sysui" ]; then
+  kill $(pidof com.android.systemui) 2>/dev/null
+  echo "$(date '+%T') shell launch: SystemUI restarted for its overlays" >> /data/local/tmp/enzui-boot.log
 fi
 # Supervisor: restart phone-shell if it ever exits/crashes (5 s backoff on fast crashes)
 pidf=/data/local/tmp/enzui-shell-supervisor.pid

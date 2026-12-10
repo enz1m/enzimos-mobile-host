@@ -23,6 +23,11 @@ for k in lock_screen_show_notifications lock_screen_allow_private_notifications 
 done
 device_config delete privacy camera_mic_icons_enabled 2>/dev/null || true
 device_config delete privacy location_indicators_enabled 2>/dev/null || true
+# the overlays the shell made: Android's transient bars and SystemUI's privacy dot as they were
+for ov in EnzClearTransientBars EnzNoPrivacyDot; do
+    cmd overlay fabricate --unregister com.android.shell:$ov 2>/dev/null \
+        || cmd overlay disable --user 0 com.android.shell:$ov 2>/dev/null || true
+done
 # Calls: hand the Dialer role back to the stock Phone app (its call screen)
 if [ "$(cmd role get-role-holders android.app.role.DIALER 2>/dev/null | tr -d '[:space:]')" = "dev.enzim.mobile" ]; then
     cmd role add-role-holder android.app.role.DIALER com.android.dialer 2>/dev/null || true
