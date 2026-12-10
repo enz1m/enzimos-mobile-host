@@ -198,8 +198,9 @@ while true; do
   # the Vulkan driver the installer picked for this GPU (installer/gpu/select-driver.sh), else Turnip
   gpu=$(grep -E "^[A-Z_][A-Z0-9_]*=[^ ]*$" $mnt/opt/enzui/gpu.env 2>/dev/null | tr "\n" " ")
   [ -n "$gpu" ] || gpu="VK_ICD_FILENAMES=/opt/turnip/usr/share/vulkan/icd.d/freedreno_icd.aarch64.json WGPU_BACKEND=vulkan MESA_VK_WSI_DEBUG=sw"
-  # Venus (the Vulkan driver of Android itself, installer/gpu/venus-server.sh): its server first
-  case " $gpu " in *" ENZ_GPU_DRIVER=venus "*) R=$mnt sh $mnt/opt/venus-server/venus-server.sh start >>$log 2>&1;; esac
+  # Venus (the Vulkan driver of Android itself, installer/gpu/venus-server.sh): its server first, also
+  # where it is only the driver of apps that share GPU buffers (the browser: gpu-share.env)
+  case " $gpu " in *" ENZ_GPU_DRIVER=venus "*|*" ENZ_GPU_SHARE_ENV="*) R=$mnt sh $mnt/opt/venus-server/venus-server.sh start >>$log 2>&1;; esac
   /system/bin/chroot $mnt /usr/bin/env -i \
     HOME=/root USER=root \
     PATH=/usr/local/sbin:/usr/local/bin:/usr/bin \
