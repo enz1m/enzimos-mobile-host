@@ -60,7 +60,9 @@ impl CompositorHandler for AppState {
                 .map(|b| matches!(smithay::backend::renderer::buffer_type(b), Some(smithay::backend::renderer::BufferType::Dma)))
         })
         .flatten()
-        .unwrap_or(false);
+        .unwrap_or(false)
+            // (sampled in place where the driver imports dma-bufs: nothing to re-import)
+            && !smithay::backend::renderer::gles::dmabuf_zero_copy();
         // The ~0.9 s settle re-render tail (lib.rs) is only needed for dma-buf copies too: an
         // SHM client committing a few times a second kept it running forever (~10 % CPU)
         if is_dmabuf && visible {
