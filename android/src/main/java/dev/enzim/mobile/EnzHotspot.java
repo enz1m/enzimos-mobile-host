@@ -72,8 +72,13 @@ final class EnzHotspot {
                     if (m.getName().equals("onTetheringStarted") || m.getName().equals("onTetheringFailed")) done.countDown();
                     return null;
                 });
-                Method start = tm.getClass().getMethod("startTethering", int.class, java.util.concurrent.Executor.class, cbClass);
-                start.invoke(tm, TETHERING_WIFI, (java.util.concurrent.Executor) Runnable::run, cb);
+                java.util.concurrent.Executor now = Runnable::run;
+                // startTethering(TetheringRequest, Executor, StartTetheringCallback): the system API
+                Class<?> reqClass = Class.forName("android.net.TetheringManager$TetheringRequest");
+                Class<?> reqBuilder = Class.forName("android.net.TetheringManager$TetheringRequest$Builder");
+                Object request = reqBuilder.getMethod("build").invoke(reqBuilder.getConstructor(int.class).newInstance(TETHERING_WIFI));
+                Method start = tm.getClass().getMethod("startTethering", reqClass, java.util.concurrent.Executor.class, cbClass);
+                start.invoke(tm, request, now, cb);
                 done.await(10, TimeUnit.SECONDS);
                 return error[0] == null ? EnzServices.ok() : EnzServices.fail(error[0]);
             }
