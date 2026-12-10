@@ -55,14 +55,16 @@ impl CompositorHandler for AppState {
         // hidden panels (switcher labels, shade, drawer), so the first frame that shows them
         // isn't a stale/partial copy. Hidden ones don't request redraws (refresh_recent_imports).
         // SHM buffers are complete at commit: re-importing them only re-uploads the same pixels.
+        // (a dma-buf sampled in place, as the driver imports it or as a buffer we lent: nothing to
+        // re-import)
         let is_dmabuf = smithay::backend::renderer::utils::with_renderer_surface_state(surface, |st| {
-            st.buffer()
-                .map(|b| matches!(smithay::backend::renderer::buffer_type(b), Some(smithay::backend::renderer::BufferType::Dma)))
+            st.buffer().map(|b| {
+                smithay::wayland::dmabuf::get_dmabuf(b)
+                    .is_ok_and(|d| !smithay::backend::renderer::gles::dmabuf_sampled_in_place(d))
+            })
         })
         .flatten()
-        .unwrap_or(false)
-            // (sampled in place where the driver imports dma-bufs: nothing to re-import)
-            && !smithay::backend::renderer::gles::dmabuf_zero_copy();
+        .unwrap_or(false);
         // The ~0.9 s settle re-render tail (lib.rs) is only needed for dma-buf copies too: an
         // SHM client committing a few times a second kept it running forever (~10 % CPU)
         if is_dmabuf && visible {

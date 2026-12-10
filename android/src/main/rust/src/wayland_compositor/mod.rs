@@ -68,6 +68,16 @@ impl WaylandCompositor {
             }
         };
 
+        // window buffers lent to clients as AHardwareBuffers (Qualcomm's drivers import no Linux
+        // dma-buf; Mesa's WSI, patched, asks here): sampled without a copy
+        let lender_path = format!("{}/enzim-buffers", socket_dir);
+        match smithay::backend::renderer::gles::android_buffers::serve(std::path::Path::new(&lender_path)) {
+            Ok(()) => {
+                let _ = crate::su::output(&format!("chmod 666 {}", lender_path));
+            }
+            Err(e) => log::warn!("No window buffer lending: {e}"),
+        }
+
         let nested_path = format!("{}/wayland-nested", socket_dir);
         let _ = std::fs::remove_file(&nested_path);
         let _ = std::fs::remove_file(format!("{}.lock", nested_path));
