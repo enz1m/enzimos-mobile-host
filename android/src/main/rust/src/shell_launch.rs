@@ -166,6 +166,14 @@ if [ -n "$restart_sysui" ]; then
   kill $(pidof com.android.systemui) 2>/dev/null
   echo "$(date '+%T') shell launch: SystemUI restarted for its overlays" >> /data/local/tmp/enzui-boot.log
 fi
+# The GPU drivers were updated (enzui-mobile-gpu leaves this mark): the driver is picked again, as
+# the installer does, so a new or fixed driver reaches an installed phone. On Android's side: the
+# selection reads SurfaceFlinger and starts the Venus server
+if [ -f $mnt/opt/enzui/gpu.reselect ] && [ -f $mnt/usr/local/lib/enzui/gpu/select-driver.sh ]; then
+  rm -f $mnt/opt/enzui/gpu.reselect
+  R=$mnt sh $mnt/usr/local/lib/enzui/gpu/select-driver.sh >> /data/local/tmp/enzui-boot.log 2>&1
+  echo "$(date '+%T') shell launch: GPU driver picked again ($(grep ENZ_GPU_DRIVER $mnt/opt/enzui/gpu.env))" >> /data/local/tmp/enzui-boot.log
+fi
 # Supervisor: restart phone-shell if it ever exits/crashes (5 s backoff on fast crashes)
 pidf=/data/local/tmp/enzui-shell-supervisor.pid
 [ -f $pidf ] && kill -9 $(cat $pidf) 2>/dev/null
