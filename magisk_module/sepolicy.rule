@@ -20,3 +20,14 @@ allow priv_app magisk unix_stream_socket connectto
 # shell never connects (an upgraded install keeps its app_data_file labels and doesn't need them)
 allow priv_app privapp_data_file sock_file { create unlink getattr setattr read write open }
 allow priv_app privapp_data_file fifo_file { create unlink getattr setattr read write open }
+# Android 17 runs privileged apps in a domain versioned by their target SDK (priv_app_36), without
+# priv_app's rules: the same for it (on older Android the type doesn't exist and these lines are skipped)
+allow priv_app_36 tmpfs file { read write getattr map }
+allow priv_app_36 magisk unix_stream_socket connectto
+allow priv_app_36 magisk fd use
+allow priv_app_36 privapp_data_file sock_file { create unlink getattr setattr read write open }
+allow priv_app_36 privapp_data_file fifo_file { create unlink getattr setattr read write open }
+allow priv_app_36 vendor_sysfs_battery_supply dir { search read open getattr }
+allow priv_app_36 vendor_sysfs_battery_supply file { read open getattr }
+allow priv_app_36 sysfs_batteryinfo file { read open getattr }
+allow priv_app_36 sysfs_batteryinfo dir { search read open getattr }
