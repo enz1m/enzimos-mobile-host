@@ -244,62 +244,104 @@ final class EnzSounds {
 
     // ── enzUI's sound set as the defaults, once per phone ──
     private static final String PREFS = "enz_sounds";
-    private static final String DONE = "defaults_v4";
+    private static final String DONE = "defaults_v5";
     /** (ringtone type, file name in the module's product media) */
     private static final Object[][] DEFAULTS = {
-            {RingtoneManager.TYPE_NOTIFICATION, "notifications/EnzRipple.ogg"},
-            {RingtoneManager.TYPE_RINGTONE, "ringtones/EnzDaybreak.ogg"},
-            {RingtoneManager.TYPE_ALARM, "alarms/EnzSunrise.ogg"},
+            {RingtoneManager.TYPE_NOTIFICATION, "notifications/OceanMail.ogg"},
+            {RingtoneManager.TYPE_RINGTONE, "ringtones/EnzClassic.ogg"},
+            {RingtoneManager.TYPE_ALARM, "alarms/EnzFirstLight.ogg"},
     };
+    /** enzUI's earlier sounds, no longer shipped: a default still set to one of them is replaced */
+    private static final java.util.Set<String> RETIRED = new java.util.HashSet<>(java.util.Arrays.asList(
+            "EnzRipple.ogg", "EnzPebble.ogg", "EnzGlint.ogg", "EnzDrop.ogg",
+            "EnzDaybreak.ogg", "EnzTidal.ogg", "EnzSunrise.ogg", "EnzBeacon.ogg"));
     private static final String MEDIA = "/product/media/audio/";
 
     /** At start (off the UI thread): enzUI's sounds the defaults and Android's system sounds off, once */
     static void applyDefaults(Context c) {
         new Thread(() -> {
-            try {
-                android.content.SharedPreferences sp = c.getSharedPreferences(PREFS, Context.MODE_PRIVATE);
-                if (sp.getBoolean(DONE, false)) return;
-                if (!new java.io.File(MEDIA + DEFAULTS[0][1]).exists()) return; // the module's media aren't there (yet)
-                boolean all = true;
-                for (Object[] d : DEFAULTS) {
-                    int type = (Integer) d[0];
-                    String path = MEDIA + d[1];
-                    Uri cur = RingtoneManager.getActualDefaultRingtoneUri(c, type);
-                    // a sound the user chose (or None) stays; a stock one is replaced
-                    if (cur != null && !isStock(c, cur)) {
-                        Log.i(TAG, "keeping the chosen sound " + cur + " (" + dataPath(c, cur) + ")");
-                        continue;
-                    }
-                    Uri ours = internalUri(c, path);
-                    if (ours == null) {
-                        all = false;
-                        continue;
-                    }
-                    // (Android takes default sounds only through RingtoneManager, with WRITE_SETTINGS)
-                    if (!Settings.System.canWrite(c)) {
-                        EnzApps.root("appops set " + c.getPackageName() + " WRITE_SETTINGS allow", 10);
-                    }
-                    try {
-                        RingtoneManager.setActualDefaultRingtoneUri(c, type, ours);
-                    } catch (Exception e) {
-                        Log.w(TAG, "default " + type + ": " + e);
-                        all = false;
-                    }
-                }
-                for (String[] s : SYSTEM) EnzApps.root("settings put " + s[1] + " " + s[2] + " 0", 10);
-                String low = MEDIA + "ui/EnzLowBattery.ogg";
-                if (new java.io.File(low).exists()) EnzApps.root("settings put global low_battery_sound " + low, 10);
+            // (after an install the media store lists the module's new sounds only some time after boot)
+            for (int i = 0; i < 10 && !applyOnce(c); i++) {
                 try {
-                    c.getSystemService(android.media.AudioManager.class).unloadSoundEffects();
-                } catch (Exception ignored) {}
-                if (all) {
-                    sp.edit().putBoolean(DONE, true).apply();
-                    Log.i(TAG, "enzUI sounds are the defaults; Android's system sounds off");
+                    Thread.sleep(30_000);
+                } catch (InterruptedException e) {
+                    return;
                 }
-            } catch (Exception e) {
-                Log.w(TAG, "defaults: " + e);
             }
         }, "enz-sound-defaults").start();
+    }
+
+    /** true when done (now or before) */
+    private static boolean applyOnce(Context c) {
+        try {
+            android.content.SharedPreferences sp = c.getSharedPreferences(PREFS, Context.MODE_PRIVATE);
+            if (sp.getBoolean(DONE, false)) return true;
+            // a new install (no earlier defaults here): every volume at a moderate level, not Android's maximum
+            if (sp.getAll().isEmpty()) {
+                startVolumes(c);
+                sp.edit().putBoolean("volumes_set", true).apply();
+            }
+            if (!new java.io.File(MEDIA + DEFAULTS[0][1]).exists()) return false; // the module's media aren't there (yet)
+            boolean all = true;
+            for (Object[] d : DEFAULTS) {
+                int type = (Integer) d[0];
+                String path = MEDIA + d[1];
+                Uri cur = RingtoneManager.getActualDefaultRingtoneUri(c, type);
+                // a sound the user chose (or None) stays; a stock one is replaced
+                if (cur != null && !isStock(c, cur) && !gone(c, cur)) {
+                    Log.i(TAG, "keeping the chosen sound " + cur + " (" + dataPath(c, cur) + ")");
+                    continue;
+                }
+                Uri ours = internalUri(c, path);
+                if (ours == null) {
+                    all = false;
+                    continue;
+                }
+                // (Android takes default sounds only through RingtoneManager, with WRITE_SETTINGS)
+                if (!Settings.System.canWrite(c)) {
+                    EnzApps.root("appops set " + c.getPackageName() + " WRITE_SETTINGS allow", 10);
+                }
+                try {
+                    RingtoneManager.setActualDefaultRingtoneUri(c, type, ours);
+                } catch (Exception e) {
+                    Log.w(TAG, "default " + type + ": " + e);
+                    all = false;
+                }
+            }
+            for (String[] s : SYSTEM) EnzApps.root("settings put " + s[1] + " " + s[2] + " 0", 10);
+            String low = MEDIA + "ui/EnzLowBattery.ogg";
+            if (new java.io.File(low).exists()) EnzApps.root("settings put global low_battery_sound " + low, 10);
+            try {
+                c.getSystemService(android.media.AudioManager.class).unloadSoundEffects();
+            } catch (Exception ignored) {}
+            if (all) {
+                sp.edit().putBoolean(DONE, true).apply();
+                Log.i(TAG, "enzUI sounds are the defaults; Android's system sounds off");
+            } else {
+                Log.i(TAG, "a default sound isn't in the media store yet");
+            }
+            return all;
+        } catch (Exception e) {
+            Log.w(TAG, "defaults: " + e);
+            return false;
+        }
+    }
+
+    /** Ring, notification, alarm, media and call volume at 55 % of their range */
+    static void startVolumes(Context c) {
+        android.media.AudioManager am = c.getSystemService(android.media.AudioManager.class);
+        int[] streams = {android.media.AudioManager.STREAM_RING, android.media.AudioManager.STREAM_NOTIFICATION,
+                android.media.AudioManager.STREAM_ALARM, android.media.AudioManager.STREAM_MUSIC,
+                android.media.AudioManager.STREAM_VOICE_CALL};
+        for (int s : streams) {
+            try {
+                int min = am.getStreamMinVolume(s), max = am.getStreamMaxVolume(s);
+                am.setStreamVolume(s, Math.max(min, Math.max(1, Math.round(max * 0.55f))), 0);
+            } catch (Exception e) {
+                Log.w(TAG, "volume " + s + ": " + e);
+            }
+        }
+        Log.i(TAG, "volumes at 55 %");
     }
 
     /** A sound from Android's own set (product / system media, not enzUI's) */
@@ -307,7 +349,17 @@ final class EnzSounds {
         String path = dataPath(c, u);
         if (path == null) return false;
         String name = path.substring(path.lastIndexOf('/') + 1);
-        return (path.startsWith("/product/media/") || path.startsWith("/system/media/")) && !name.startsWith("Enz");
+        return (path.startsWith("/product/media/") || path.startsWith("/system/media/"))
+                && (!name.matches("(Enz|Ubuntu|Plasma|Ocean)[A-Za-z]*\\.ogg") || RETIRED.contains(name));
+    }
+
+    /** An internal media entry that isn't there any more (a sound an update removed) */
+    private static boolean gone(Context c, Uri u) {
+        if (!"media".equals(u.getAuthority()) || u.getPathSegments().isEmpty() || !"internal".equals(u.getPathSegments().get(0))) return false;
+        String id = u.getLastPathSegment();
+        if (id == null || !id.matches("[0-9]{1,12}")) return false;
+        String out = EnzApps.root("content query --uri content://media/internal/audio/media/" + id + " --projection _id", 10)[0];
+        return !out.contains("_id=");
     }
 
     /** The file behind a media URI (as root: the app's media permission doesn't reach product media) */

@@ -1,4 +1,4 @@
-# enzUI's sound set (tools/make_sounds.py) is a fresh phone's default
-ro.config.notification_sound=EnzRipple.ogg
-ro.config.ringtone=EnzDaybreak.ogg
-ro.config.alarm_alert=EnzSunrise.ogg
+# enzimOS's sound defaults for a fresh phone (tools/make_sounds.py, tools/import_sounds.py)
+ro.config.notification_sound=OceanMail.ogg
+ro.config.ringtone=EnzClassic.ogg
+ro.config.alarm_alert=EnzFirstLight.ogg
