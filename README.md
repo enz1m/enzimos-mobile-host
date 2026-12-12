@@ -1,5 +1,12 @@
 # enzimOS mobile host
 
+<table>
+  <tr>
+    <td align="center"><a href="docs/screenshots/home.webp"><img src="docs/screenshots/home.webp" width="200" alt="The enzimOS phone shell shown full screen by the compositor app"></a><br><sub>The Linux shell on Android</sub></td>
+    <td align="center"><a href="docs/screenshots/android-app.webp"><img src="docs/screenshots/android-app.webp" width="200" alt="Android's Calculator running in its own frame on enzimOS Phone"></a><br><sub>An Android app in its own frame</sub></td>
+  </tr>
+</table>
+
 The Android side of enzimOS on Android phones:
 
 - `android/`: CompositorApp, a full-screen Android app whose Rust core is a
