@@ -15,6 +15,12 @@
 //! While the dock is plugged in a watcher keeps DisplayLinkManager running; once the shim says
 //! a monitor is connected (and its mode), the compositor switches to that size and renders
 //! offscreen into the file, and the phone panel shows a quiet "Desktop mode" card.
+//!
+//! Phones with DisplayPort over USB-C drive a monitor themselves. Android keeps a new one off and
+//! asks on the phone what to do with it; `EnzMonitorRoot` (root, running while desktop mode is on)
+//! switches it on instead and tells Android not to ask again, and the app puts a full-screen window
+//! of ours on it (`EnzMonitor.java`). The compositor draws the desktop straight into that window
+//! (no copy, at the monitor's refresh), the same session and input as with a dock.
 
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Mutex;
@@ -96,6 +102,138 @@ fn read_u32(m: &Map, off: usize) -> u32 {
 fn write_u32(m: &Map, off: usize, v: u32) {
     // SAFETY: as above
     unsafe { std::ptr::write_volatile(m.ptr.add(off) as *mut u32, v) }
+}
+
+/// The window on a monitor the phone drives itself: an acquired `ANativeWindow*` and its size
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct MonitorWindow {
+    pub ptr: usize,
+    pub w: i32,
+    pub h: i32,
+}
+
+/// The current monitor window (None: no monitor) and a serial bumped on each change
+static MON_WIN: Mutex<(Option<MonitorWindow>, u64)> = Mutex::new((None, 0));
+/// The serial the render thread has applied (Java waits for it before a window goes away)
+static MON_APPLIED: (Mutex<u64>, std::sync::Condvar) = (Mutex::new(0), std::sync::Condvar::new());
+
+/// The monitor window and its serial, for the render thread
+pub fn monitor_window() -> (Option<MonitorWindow>, u64) {
+    MON_WIN.lock().map(|g| *g).unwrap_or((None, 0))
+}
+
+/// The render thread has applied the window of `serial` (attached it or let go of the old one)
+pub fn monitor_window_applied(serial: u64) {
+    let (lock, cv) = &MON_APPLIED;
+    if let Ok(mut g) = lock.lock() {
+        if *g != serial {
+            *g = serial;
+            cv.notify_all();
+        }
+    }
+}
+
+type WindowFromSurface = unsafe extern "C" fn(*mut jni::sys::JNIEnv, jni::sys::jobject) -> *mut libc::c_void;
+type WindowRelease = unsafe extern "C" fn(*mut libc::c_void);
+
+fn libandroid(name: &std::ffi::CStr) -> Option<*mut libc::c_void> {
+    // SAFETY: dlopen / dlsym of the system library by name
+    unsafe {
+        let lib = libc::dlopen(c"libandroid.so".as_ptr(), libc::RTLD_NOW);
+        if lib.is_null() {
+            return None;
+        }
+        let f = libc::dlsym(lib, name.as_ptr());
+        (!f.is_null()).then_some(f)
+    }
+}
+
+/// From `EnzMonitor`'s window on the monitor: its surface (null: gone) and size. Returns once the
+/// render thread has taken the new window / let go of the old one (a window must not go while
+/// it's drawn to), or after a second.
+#[no_mangle]
+pub extern "C" fn Java_dev_enzim_mobile_EnzMonitor_onMonitorSurface(
+    env: jni::JNIEnv,
+    _class: jni::objects::JClass,
+    surface: jni::objects::JObject,
+    w: jni::sys::jint,
+    h: jni::sys::jint,
+) {
+    let win = if surface.is_null() || w <= 0 || h <= 0 {
+        None
+    } else {
+        let Some(f) = libandroid(c"ANativeWindow_fromSurface") else { return };
+        // SAFETY: the documented signature; the window comes acquired (released below when it goes)
+        let ptr = unsafe { std::mem::transmute::<*mut libc::c_void, WindowFromSurface>(f)(env.get_raw(), surface.as_raw()) };
+        (!ptr.is_null()).then_some(MonitorWindow { ptr: ptr as usize, w, h })
+    };
+    let (old, serial) = {
+        let Ok(mut g) = MON_WIN.lock() else { return };
+        let old = g.0;
+        g.0 = win;
+        g.1 += 1;
+        (old, g.1)
+    };
+    log::info!("Desktop: monitor window {:?}", win.map(|m| (m.w, m.h)));
+    CHANGED.store(true, Ordering::Release);
+    crate::hardware_bridge::wake_main();
+    let (lock, cv) = &MON_APPLIED;
+    if let Ok(g) = lock.lock() {
+        let _ = cv.wait_timeout_while(g, Duration::from_secs(1), |a| *a < serial);
+    }
+    // each fromSurface took a reference of its own: the old one's goes (also for the same window
+    // at a new size, which holds the new reference)
+    if let Some(o) = old {
+        if let Some(f) = libandroid(c"ANativeWindow_release") {
+            // SAFETY: the reference ANativeWindow_fromSurface took for the old window
+            unsafe { std::mem::transmute::<*mut libc::c_void, WindowRelease>(f)(o.ptr as *mut libc::c_void) };
+        }
+    }
+}
+
+/// The root helper that switches monitors on as they connect (`EnzMonitorRoot`), while desktop
+/// mode is on
+struct MonitorHelper {
+    child: Option<crate::su::Child>,
+    retry_at: Option<std::time::Instant>,
+}
+
+impl MonitorHelper {
+    fn keep(&mut self, on: bool) {
+        if let Some(c) = self.child.as_mut() {
+            if !on || c.try_wait() {
+                // (its stdin closing stops it)
+                c.stdin = None;
+                if on {
+                    log::warn!("Desktop: monitor helper ended");
+                    self.retry_at = Some(std::time::Instant::now() + Duration::from_secs(10));
+                } else {
+                    c.wait();
+                }
+                self.child = None;
+            }
+            return;
+        }
+        if !on || self.retry_at.is_some_and(|t| std::time::Instant::now() < t) {
+            return;
+        }
+        let Some(apk) = crate::hardware_bridge::apk_path() else { return };
+        if !apk.chars().all(|ch| ch.is_ascii_alphanumeric() || "/._-=~".contains(ch)) {
+            return;
+        }
+        let mut child = crate::su::spawn_piped(&format!("CLASSPATH={apk} exec app_process /system/bin dev.enzim.mobile.EnzMonitorRoot"));
+        if let Some(out) = child.as_mut().and_then(|c| c.stdout.take()) {
+            let _ = std::thread::Builder::new().name("monitor-helper".into()).spawn(move || {
+                use std::io::BufRead;
+                for line in std::io::BufReader::new(out).lines().map_while(Result::ok) {
+                    log::info!("Desktop: monitor helper: {line}");
+                }
+            });
+        }
+        log::info!("Desktop: monitor helper {}", if child.is_some() { "started" } else { "couldn't start" });
+        self.retry_at = child.is_none().then(|| std::time::Instant::now() + Duration::from_secs(10));
+        self.child = child;
+    }
 }
 
 /// A monitor change is waiting for the main loop
@@ -241,9 +379,11 @@ pub fn spawn_watcher() {
         // when DisplayLinkManager was last seen running: checking costs a root process (and
         // bionic's posix_spawn makes ART log a stack trace for each), so only every 30 s
         let mut manager_seen: Option<std::time::Instant> = None;
+        let mut helper = MonitorHelper { child: None, retry_at: None };
         loop {
             std::thread::sleep(Duration::from_millis(500));
             let enabled = ENABLED.load(Ordering::Relaxed);
+            helper.keep(enabled);
             // the dock: every 2 s (UsbManager through JNI, cheap)
             if check_every == 0 {
                 let now = enabled && dock_present();
@@ -271,7 +411,11 @@ pub fn spawn_watcher() {
                 dock = now;
             }
             check_every = (check_every + 1) % 4;
-            let monitor = if dock {
+            // a monitor the phone drives itself comes first (its window is there), else the dock's
+            let own = monitor_window().0.filter(|_| enabled).map(|m| Monitor { w: m.w, h: m.h });
+            let monitor = if own.is_some() {
+                own
+            } else if dock {
                 map().and_then(|g| {
                     let m = g.as_ref()?;
                     let (w, h, on) = (read_u32(m, 16), read_u32(m, 20), read_u32(m, 28));

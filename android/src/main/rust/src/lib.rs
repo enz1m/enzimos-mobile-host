@@ -105,6 +105,10 @@ fn android_main(app: AndroidApp) {
     // the Android app drew a frame the desktop hasn't been sent yet
     // (a bit per Android surface slot with a frame not yet sent to the desktop)
     let mut android_dirty = 0u32;
+    // a monitor the phone drives itself: the window the renderer draws into (pointer, size) and
+    // the last window change it has applied (desktop.rs)
+    let mut monitor_attached: Option<(usize, i32, i32)> = None;
+    let mut monitor_applied = 0u64;
     desktop::spawn_watcher();
 
     // Event-driven loop: a watcher thread wakes ALooper when Wayland fds become readable,
@@ -166,6 +170,8 @@ fn android_main(app: AndroidApp) {
         // the dock's monitor came or went: switch the output (only with a renderer to do it)
         if renderer.is_some() {
             if let Some(change) = desktop::take_change() {
+                // (a new or no desktop target: its monitor window is attached again below)
+                monitor_attached = None;
                 let r = renderer.as_mut().unwrap();
                 match change {
                     Some(m) => {
@@ -213,6 +219,26 @@ fn android_main(app: AndroidApp) {
                     }
                 }
                 compositor.request_redraw();
+            }
+        }
+        // a monitor the phone drives itself: draw into our window on it while in desktop mode,
+        // let go of it when it goes (Java waits for that before the window is destroyed)
+        {
+            let (win, serial) = desktop::monitor_window();
+            let want = win.filter(|_| desktop_on.is_some());
+            let key = want.map(|m| (m.ptr, m.w, m.h));
+            if key != monitor_attached {
+                if let Some(r) = renderer.as_mut() {
+                    r.set_monitor_window(want.map(|m| m.ptr as *mut std::ffi::c_void));
+                    monitor_attached = key;
+                    compositor.request_redraw();
+                } else {
+                    monitor_attached = None;
+                }
+            }
+            if serial != monitor_applied && key == monitor_attached {
+                monitor_applied = serial;
+                desktop::monitor_window_applied(serial);
             }
         }
         // apps on the nested desktop: connection, windows, frames, input

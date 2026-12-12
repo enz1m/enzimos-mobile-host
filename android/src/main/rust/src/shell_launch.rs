@@ -154,10 +154,18 @@ overlay() {
   echo "$(date '+%T') shell launch: overlay $1 on" >> /data/local/tmp/enzui-boot.log
 }
 overlay EnzClearTransientBars android android:color/system_bar_background_semi_transparent 0x1c 0x00000000
-# SystemUI's privacy dot off: the shell shows its own camera / microphone / location indicators.
+# SystemUI's privacy dot unseen: the shell shows its own camera / microphone / location indicators.
 # DeviceConfig turns the dot off up to Android 16 (privacy.rs); Android 17 shows it for location
-# whatever DeviceConfig says, so the dot itself is switched off.
-overlay EnzNoPrivacyDot com.android.systemui com.android.systemui:bool/config_enablePrivacyDot 0x12 0x0
+# whatever DeviceConfig says, so the dot is drawn fully clear. (Switching it off with
+# config_enablePrivacyDot made SystemUI crash over and over whenever it started with a monitor on:
+# that overlay goes where an earlier version left it.)
+if cmd overlay list com.android.systemui 2>/dev/null | grep -q "com.android.shell:EnzNoPrivacyDot"; then
+  cmd overlay fabricate --unregister com.android.shell:EnzNoPrivacyDot >/dev/null 2>&1 || \
+    cmd overlay disable --user 0 com.android.shell:EnzNoPrivacyDot >/dev/null 2>&1
+  echo "$(date '+%T') shell launch: overlay EnzNoPrivacyDot removed" >> /data/local/tmp/enzui-boot.log
+fi
+overlay EnzClearPrivacyDot com.android.systemui com.android.systemui:color/privacy_chip_background 0x1c 0x00000000
+overlay EnzClearPrivacyDotLocation com.android.systemui com.android.systemui:color/privacy_chip_location_only_background 0x1c 0x00000000
 # (Android starts SystemUI again at once; the status bar's disable flags are kept by the system)
 if [ -n "$restart_sysui" ]; then
   kill $(pidof com.android.systemui) 2>/dev/null

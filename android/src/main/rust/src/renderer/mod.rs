@@ -157,6 +157,10 @@ struct DesktopTarget {
     card: Option<(GlesTexture, (i32, i32), Id)>,
     /// The panel needs drawing (the card is static: drawn once, then on the 1 s heartbeat)
     panel_drawn: Option<std::time::Instant>,
+    /// The monitor's size in pixels
+    phys: (i32, i32),
+    /// A monitor the phone drives itself: our window on it (drawn into directly) and its tracker
+    monitor: Option<(EGLSurface, OutputDamageTracker)>,
 }
 
 impl CompositorRenderer {
@@ -682,10 +686,25 @@ impl CompositorRenderer {
                 elements.insert(i, e);
             }
         }
-        // Desktop mode: the frame goes to the monitor (copied out for the DisplayLink shim)
+        // Desktop mode: the frame goes to the monitor: straight into our window on a monitor the
+        // phone drives itself, else copied out for the DisplayLink shim
         if let Some(d) = self.desktop.as_mut() {
-            elements.insert(0, CompositorRenderElement::Edge(EdgeElement::DesktopOut { id: Id::new(), phys: (phys_w, phys_h) }));
-            {
+            if let Some((surface, tracker)) = d.monitor.as_mut() {
+                let drawn = (|| -> Result<(), Box<dyn std::error::Error>> {
+                    {
+                        let mut fb = self.renderer.bind(surface)?;
+                        tracker.render_output(&mut self.renderer, &mut fb, 0, &elements, [0.06, 0.06, 0.08, 1.0])?;
+                    }
+                    surface.swap_buffers(None)?;
+                    Ok(())
+                })();
+                if let Err(e) = drawn {
+                    // (the window went: Java takes it back through desktop.rs)
+                    log::warn!("Desktop: monitor window: {e}");
+                    d.monitor = None;
+                }
+            } else {
+                elements.insert(0, CompositorRenderElement::Edge(EdgeElement::DesktopOut { id: Id::new(), phys: (phys_w, phys_h) }));
                 let mut fb = self.renderer.bind(&mut d.tex)?;
                 self.damage_tracker.render_output(&mut self.renderer, &mut fb, 0, &elements, [0.06, 0.06, 0.08, 1.0])?;
             }

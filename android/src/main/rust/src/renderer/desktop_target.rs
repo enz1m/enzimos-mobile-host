@@ -30,11 +30,34 @@ impl CompositorRenderer {
             phone_tracker,
             card,
             panel_drawn: None,
+            phys: (w, h),
+            monitor: None,
         });
         self.scale = scale;
         self.size = ((w as f64 / scale) as i32, (h as f64 / scale) as i32);
         log::info!("Desktop: rendering {w}x{h} @ {scale}x");
         true
+    }
+
+    /// A monitor the phone drives itself: draw into our window on it (`window`: an
+    /// `ANativeWindow*`, None: let go of it). Only while in desktop mode.
+    pub(crate) fn set_monitor_window(&mut self, window: Option<*mut c_void>) {
+        let Some(d) = self.desktop.as_mut() else { return };
+        d.monitor = None;
+        let Some(window) = window else { return };
+        // SAFETY: the window stays valid until desktop.rs is told it was let go of
+        let surface = unsafe {
+            EGLSurface::new(&self.egl_display, self.pixel_format, self.egl_config, AndroidNativeSurface { window })
+        };
+        match surface {
+            Ok(s) => {
+                // (window surfaces are drawn flipped, as the panel's)
+                let tracker = OutputDamageTracker::new(Size::from(d.phys), self.scale, Transform::Flipped180);
+                d.monitor = Some((s, tracker));
+                log::info!("Desktop: drawing into the monitor window {:?}", d.phys);
+            }
+            Err(e) => log::error!("Desktop: monitor window surface: {e}"),
+        }
     }
 
     /// Back to the phone panel

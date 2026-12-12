@@ -878,6 +878,8 @@ public class CompositorActivity extends NativeActivity {
         Log.i(TAG, "CompositorActivity onCreate");
         EnzMissedCalls.restore(getApplicationContext());
         blackenAndroidLockWallpaper();
+        // desktop mode on a monitor the phone drives itself (DisplayPort over USB-C)
+        EnzMonitor.start(this);
         watchUserUnlock();
 
         // Show our enzUI Lockscreen directly on wake without showing Android's Keyguard UI.
@@ -1301,6 +1303,7 @@ public class CompositorActivity extends NativeActivity {
 
     @Override
     protected void onDestroy() {
+        EnzMonitor.stop();
         if (devClip != null) {
             try { unregisterReceiver(devClip); } catch (Exception ignored) {}
             devClip = null;
