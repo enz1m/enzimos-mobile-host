@@ -182,6 +182,14 @@ pub(crate) fn handle_client(
                     let _ = stream.write_all(json.as_bytes());
                 }
             }
+            Ok(BridgeCommand::GetFingerprintSensor) => {
+                let items: Vec<_> = super::fingerprint::sensor().into_iter().collect();
+                let resp = DataResponse { msg_type: "data", kind: "fingerprint_sensor", items };
+                if let Ok(mut json) = serde_json::to_string(&resp) {
+                    json.push('\n');
+                    let _ = stream.write_all(json.as_bytes());
+                }
+            }
             Ok(BridgeCommand::GetAndroidApps) => {
                 let mut items: Vec<AndroidAppEntry> = call_activity_static_string("queryLauncherAppsJson")
                     .ok()
@@ -632,6 +640,10 @@ pub(crate) fn handle_client(
                     BridgeCommand::FingerprintRename { id, name } => super::fingerprint::rename(id, &name),
                     BridgeCommand::FingerprintRemove { id } => super::fingerprint::remove(id),
                     BridgeCommand::FingerprintEnroll { pin } => super::fingerprint::enroll(&pin.0),
+                    BridgeCommand::FingerprintTouch { down, x, y, size } => {
+                        super::fingerprint::touch(down, x, y, size);
+                        Ok(())
+                    }
                     BridgeCommand::FingerprintEnrollCancel => {
                         super::fingerprint::enroll_cancel();
                         Ok(())
@@ -740,6 +752,7 @@ pub(crate) fn handle_client(
                     | BridgeCommand::GetBluetoothDevices
                     | BridgeCommand::GetAndroidApps
                     | BridgeCommand::GetFingerprints
+                    | BridgeCommand::GetFingerprintSensor
                     | BridgeCommand::GetWifiDetails => unreachable!(),
                 };
                 let ack = match result {

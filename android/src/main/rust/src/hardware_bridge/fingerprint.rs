@@ -132,6 +132,64 @@ pub(crate) fn list() -> Vec<FingerprintEntry> {
     }
 }
 
+/// The fingerprint sensor: Android's type (1 rear, 2 / 3 under the screen, 4 power key, 5 home
+/// key) and, under the screen, where (the panel's pixels) and whether its HAL lights it itself
+#[derive(Debug, Clone, Copy, serde::Serialize)]
+pub(crate) struct FingerprintSensor {
+    pub kind: i32,
+    pub x: f32,
+    pub y: f32,
+    pub r: f32,
+    pub hal_light: bool,
+}
+
+/// Asked once (a helper run); an answer that failed is asked again next time
+static SENSOR: Mutex<Option<Option<FingerprintSensor>>> = Mutex::new(None);
+
+pub(crate) fn sensor() -> Option<FingerprintSensor> {
+    if let Some(s) = SENSOR.lock().ok().and_then(|known| *known) {
+        return s;
+    }
+    let lines = match admin("sensor") {
+        Ok(l) => l,
+        Err(e) => {
+            log::warn!("fingerprints: sensor: {e}");
+            return None;
+        }
+    };
+    let found = lines.iter().find_map(|l| l.strip_prefix("sensor ")).and_then(|rest| {
+        let f: Vec<&str> = rest.split(' ').collect();
+        Some(FingerprintSensor {
+            kind: f.first()?.parse().ok()?,
+            x: f.get(1)?.parse().ok()?,
+            y: f.get(2)?.parse().ok()?,
+            r: f.get(3)?.parse().ok()?,
+            hal_light: f.get(4)? != &"0",
+        })
+    });
+    if let Ok(mut known) = SENSOR.lock() {
+        *known = Some(found);
+    }
+    found
+}
+
+/// A finger on (`down`) or off an under-display sensor, in the panel's pixels: to the helper
+/// that is enrolling, else to the lock screen's (Android only reads the sensor while told a
+/// finger is on it)
+pub(crate) fn touch(down: bool, x: f32, y: f32, size: f32) {
+    if !(x.is_finite() && y.is_finite() && size.is_finite()) {
+        return;
+    }
+    let line = format!("{} {x:.1} {y:.1} {size:.1}\n", if down { "down" } else { "up" });
+    for slot in [&ENROLL, &HELPER] {
+        let Ok(mut child) = slot.lock() else { continue };
+        if let Some(stdin) = child.as_mut().and_then(|c| c.stdin.as_mut()) {
+            let _ = stdin.write_all(line.as_bytes());
+            return;
+        }
+    }
+}
+
 pub(crate) fn rename(id: i32, name: &str) -> Result<(), String> {
     admin(&format!("rename {id} {}", hex(name))).map(|_| ())
 }

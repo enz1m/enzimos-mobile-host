@@ -24,13 +24,20 @@ import java.lang.reflect.Method;
  *   EnzFingerprintRoot list                → "fp <id> <hex name>" per print, then "ok"
  *   EnzFingerprintRoot rename <id> <hex>   → "ok" | "err ..."
  *   EnzFingerprintRoot remove <id>         → "ok" | "err ..."
+ *   EnzFingerprintRoot sensor              → "sensor <type> <x> <y> <radius> <hal lights it 0|1>"
+ *       (Android's sensor types: 1 rear, 2 / 3 under the screen (ultrasonic / optical), 4 power
+ *       key, 5 home key; the place in the panel's pixels, for an under-display one), or
+ *       "sensor none"; then "ok"
  *   EnzFingerprintRoot enroll              → stdin: Android's lock PIN (first line; never on the
- *       command line), then "cancel" to stop. stdout: "wrongpin <timeout ms>" | "acquired <info>"
+ *       command line), then "cancel" to stop, or a finger on an under-display sensor (below). stdout: "wrongpin <timeout ms>" | "acquired <info>"
  *       | "progress <remaining>" | "done" | "error <code>" | "err ..."
  *   Enrolling needs Android's own credential: Android checks it (gatekeeper) before a print is
  *   added, as its Settings does.
  *
  * Lock screen (no arguments), stdin one command per line:  listen | cancel  (EOF: stop, exit)
+ *   | down <x> <y> <size> | up <x> <y> <size>: a finger on / off an under-display sensor, in the
+ *   panel's pixels. Android's own system UI reports these from its overlay; with our lock screen
+ *   nobody else does, and the sensor only reads while it is told a finger is there.
  * stdout, one event per line:   ready | ok | fail | error <code> | unavailable <why>
  *   ok: an enrolled finger; fail: a finger that isn't (the sensor keeps listening);
  *   error: the session ended (5 = canceled, 7 / 9 = lock-out ...)
@@ -72,10 +79,11 @@ public final class EnzFingerprintRoot {
         try (BufferedReader in = new BufferedReader(new InputStreamReader(System.in))) {
             String line;
             while ((line = in.readLine()) != null) {
-                switch (line.trim()) {
+                String cmd = line.trim();
+                switch (cmd) {
                     case "listen": listen(); break;
                     case "cancel": cancel(); break;
-                    default: break;
+                    default: pointer(cmd); break;
                 }
             }
         } catch (Throwable ignored) {
@@ -168,6 +176,24 @@ public final class EnzFingerprintRoot {
                 else emit("err " + (ev == null ? "timeout" : "error " + ev[1]));
                 break;
             }
+            case "sensor": {
+                Object p = sensorProps();
+                if (p == null) {
+                    emit("sensor none");
+                } else {
+                    int type = p.getClass().getField("sensorType").getInt(p);
+                    Object loc = p.getClass().getMethod("getLocation").invoke(p);
+                    Class<?> lc = loc.getClass();
+                    int x = lc.getField("sensorLocationX").getInt(loc);
+                    int y = lc.getField("sensorLocationY").getInt(loc);
+                    int r = lc.getField("sensorRadius").getInt(loc);
+                    boolean halLight = true;
+                    try { halLight = p.getClass().getField("halControlsIllumination").getBoolean(p); } catch (Throwable ignored) {}
+                    emit("sensor " + type + " " + x + " " + y + " " + r + " " + (halLight ? 1 : 0));
+                }
+                emit("ok");
+                break;
+            }
             case "enroll": enroll(); break;
             case "probe": probe(); break;
             default: emit("err unknown op");
@@ -178,15 +204,7 @@ public final class EnzFingerprintRoot {
         BufferedReader in = new BufferedReader(new InputStreamReader(System.in));
         String pin = in.readLine();
         if (pin == null || pin.isEmpty()) { emit("err no pin"); return; }
-        int sensor = 0;
-        try {
-            java.util.List<?> props = (java.util.List<?>) find("getSensorPropertiesInternal", 1).invoke(service, SETTINGS_PACKAGE);
-            if (props != null && !props.isEmpty()) {
-                Object p0 = props.get(0);
-                sensor = p0.getClass().getField("sensorId").getInt(p0);
-            }
-        } catch (Throwable ignored) {
-        }
+        int sensor = sensorId();
         // Android's own PIN, checked first (as its Settings does on Android 13+): a match gives a
         // one-time gatekeeper handle, exchanged below for the hardware auth token of a challenge
         Class<?> credClass = Class.forName("com.android.internal.widget.LockscreenCredential");
@@ -244,6 +262,7 @@ public final class EnzFingerprintRoot {
                     String line;
                     while ((line = in.readLine()) != null) {
                         if (line.trim().equals("cancel")) break;
+                        pointer(line.trim());
                     }
                     if (enrolling) find("cancelEnrollment", 2).invoke(service, token, rid);
                 } catch (Throwable ignored) {
@@ -294,6 +313,63 @@ public final class EnzFingerprintRoot {
     }
 
     private static volatile boolean enrolling;
+
+    /** The (first) fingerprint sensor's properties, or null */
+    private static Object sensorProps() {
+        try {
+            java.util.List<?> props = (java.util.List<?>) find("getSensorPropertiesInternal", 1).invoke(service, SETTINGS_PACKAGE);
+            return props == null || props.isEmpty() ? null : props.get(0);
+        } catch (Throwable t) {
+            return null;
+        }
+    }
+
+    private static int sensorId() {
+        Object p = sensorProps();
+        try {
+            return p == null ? 0 : p.getClass().getField("sensorId").getInt(p);
+        } catch (Throwable t) {
+            return 0;
+        }
+    }
+
+    private static long downAt;
+
+    /**
+     * "down x y size" / "up x y size": a finger on an under-display sensor, told to Android as its
+     * system UI does (onPointerDown, then UI ready: the sensor's light is up; onPointerUp). Only
+     * while a request (listening or enrolling) is running; anything else is ignored.
+     */
+    private static synchronized void pointer(String line) {
+        String[] f = line.split(" ");
+        boolean down = f[0].equals("down");
+        if (f.length != 4 || !(down || f[0].equals("up")) || requestId < 0) return;
+        try {
+            float x = Float.parseFloat(f[1]), y = Float.parseFloat(f[2]), size = Float.parseFloat(f[3]);
+            long now = android.os.SystemClock.uptimeMillis();
+            if (down) downAt = now;
+            Class<?> pcClass = Class.forName("android.hardware.biometrics.fingerprint.PointerContext");
+            Object pc = pcClass.getConstructor().newInstance();
+            pcClass.getField("pointerId").setInt(pc, 0);
+            pcClass.getField("x").setFloat(pc, x);
+            pcClass.getField("y").setFloat(pc, y);
+            pcClass.getField("minor").setFloat(pc, size);
+            pcClass.getField("major").setFloat(pc, size);
+            pcClass.getField("time").setLong(pc, now);
+            pcClass.getField("gestureStart").setLong(pc, downAt);
+            int sensor = sensorId();
+            if (down) {
+                find("onPointerDown", 3).invoke(service, requestId, sensor, pc);
+                // 2 = UDFPS_UI_READY: the sensor may read now (the HAL lights it, or the shell did)
+                find("onUdfpsUiEvent", 3).invoke(service, 2, requestId, sensor);
+            } else {
+                find("onPointerUp", 3).invoke(service, requestId, sensor, pc);
+            }
+        } catch (Throwable t) {
+            Throwable c = t.getCause() != null ? t.getCause() : t;
+            System.err.println("pointer: " + c);
+        }
+    }
 
     private static void endEnroll() {
         synchronized (EnzFingerprintRoot.class) {

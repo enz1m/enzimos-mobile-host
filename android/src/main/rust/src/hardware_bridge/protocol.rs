@@ -558,6 +558,10 @@ pub(crate) enum BridgeCommand {
     OpenBiometricEnroll,
     /// Settings → Fingerprints: the enrolled prints (data reply, kind "fingerprints")
     GetFingerprints,
+    /// The fingerprint sensor's type and place (data reply, kind "fingerprint_sensor": none or one)
+    GetFingerprintSensor,
+    /// A finger on (`down`) or off an under-display sensor, in the panel's pixels
+    FingerprintTouch { down: bool, x: f32, y: f32, size: f32 },
     FingerprintRename { id: i32, name: String },
     FingerprintRemove { id: i32 },
     /// Add a print; `pin` is Android's own lock PIN (it guards enrollment). Progress comes back as
