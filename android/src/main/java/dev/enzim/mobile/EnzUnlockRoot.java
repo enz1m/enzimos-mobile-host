@@ -108,6 +108,13 @@ public final class EnzUnlockRoot {
                 return;
             }
             zeroize(credClass, cred);
+            // the user is present: Android's strong-auth requirement (the PIN after a reboot) is
+            // met, which Android's own lock screen reports after a PIN. Without it Android takes no
+            // fingerprint until its lock screen has seen the PIN (and with SystemUI off, never)
+            try {
+                locks.getClass().getMethod("userPresent", int.class).invoke(locks, 0);
+            } catch (Throwable ignored) {
+            }
             emit("ok");
         } catch (Throwable t) {
             Throwable c = t.getCause() != null ? t.getCause() : t;

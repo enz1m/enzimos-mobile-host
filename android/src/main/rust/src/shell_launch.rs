@@ -154,6 +154,11 @@ overlay() {
   echo "$(date '+%T') shell launch: overlay $1 on" >> /data/local/tmp/enzui-boot.log
 }
 overlay EnzClearTransientBars android android:color/system_bar_background_semi_transparent 0x1c 0x00000000
+# Android's own lock screen (locked under the shell's) doesn't listen for fingerprints: its requests
+# and the shell's (EnzFingerprintRoot) took the sensor from each other, and a finger on an
+# under-display sensor reached a request already gone. The shell unlocks Android itself.
+[ "$(settings get secure fingerprint_keyguard_enabled 2>/dev/null)" = 0 ] || \
+  settings put secure fingerprint_keyguard_enabled 0 >/dev/null 2>&1
 # SystemUI's privacy dot unseen: the shell shows its own camera / microphone / location indicators.
 # DeviceConfig turns the dot off up to Android 16 (privacy.rs); Android 17 shows it for location
 # whatever DeviceConfig says, so the dot is drawn fully clear. (Switching it off with

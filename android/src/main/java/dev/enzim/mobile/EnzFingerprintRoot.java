@@ -51,6 +51,13 @@ public final class EnzFingerprintRoot {
     private static Object receiver;
     private static IBinder token;
     private static long requestId = -1;
+    /** The lock screen wants a finger read (listen, until cancel) */
+    private static volatile boolean wanted;
+    /** The receiver of the current listening request, and whether Android still runs it: Android's
+     * own lock screen (locked under the shell's) starts requests of its own now and then, and the
+     * newest wins: ours ends with "canceled" and a touch then goes to no request at all */
+    private static Receiver listening;
+    private static volatile boolean active;
 
     public static void main(String[] args) {
         try {
@@ -81,8 +88,8 @@ public final class EnzFingerprintRoot {
             while ((line = in.readLine()) != null) {
                 String cmd = line.trim();
                 switch (cmd) {
-                    case "listen": listen(); break;
-                    case "cancel": cancel(); break;
+                    case "listen": wanted = true; listen(); break;
+                    case "cancel": wanted = false; cancel(); break;
                     default: pointer(cmd); break;
                 }
             }
@@ -107,6 +114,9 @@ public final class EnzFingerprintRoot {
             builderClass.getMethod("setOpPackageName", String.class).invoke(builder, KEYGUARD_PACKAGE);
             Object options = builderClass.getMethod("build").invoke(builder);
             token = new Binder();
+            // a receiver of its own: the old request's "canceled" must not end this one
+            Receiver r = new Receiver();
+            receiver = Class.forName(RECEIVER + "$Stub").getMethod("asInterface", IBinder.class).invoke(null, r);
             Method auth = find("authenticate", 4);
             Object[] a = new Object[4];
             Class<?>[] types = auth.getParameterTypes();
@@ -118,6 +128,8 @@ public final class EnzFingerprintRoot {
             }
             Object id = auth.invoke(service, a);
             requestId = id instanceof Long ? (Long) id : -1;
+            listening = r;
+            active = requestId >= 0;
         } catch (Throwable t) {
             Throwable c = t.getCause() != null ? t.getCause() : t;
             emit("unavailable " + c);
@@ -343,6 +355,15 @@ public final class EnzFingerprintRoot {
     private static synchronized void pointer(String line) {
         String[] f = line.split(" ");
         boolean down = f[0].equals("down");
+        // a finger while Android has ended our request (its own lock screen took the sensor): ask
+        // again first, and give the request a moment to start before the finger reaches it
+        if (down && wanted && !enrolling && !active) {
+            listen();
+            try {
+                Thread.sleep(150);
+            } catch (InterruptedException ignored) {
+            }
+        }
         if (f.length != 4 || !(down || f[0].equals("up")) || requestId < 0) return;
         try {
             float x = Float.parseFloat(f[1]), y = Float.parseFloat(f[2]), size = Float.parseFloat(f[3]);
@@ -445,6 +466,7 @@ public final class EnzFingerprintRoot {
                 if (reply != null) reply.writeString(RECEIVER);
                 return true;
             }
+            if ((code == succeeded || code == error) && this == listening) active = false;
             if (code == succeeded) {
                 emit("ok");
             } else if (code == failed) {

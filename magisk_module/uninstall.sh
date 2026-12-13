@@ -21,6 +21,7 @@ for k in lock_screen_show_notifications lock_screen_allow_private_notifications 
          lockscreen_show_wallet lockscreen_show_controls lock_screen_weather_enabled; do
     settings delete secure $k 2>/dev/null || true
 done
+settings delete secure fingerprint_keyguard_enabled 2>/dev/null || true
 device_config delete privacy camera_mic_icons_enabled 2>/dev/null || true
 device_config delete privacy location_indicators_enabled 2>/dev/null || true
 # the overlays the shell made: Android's transient bars and SystemUI's privacy dot as they were
