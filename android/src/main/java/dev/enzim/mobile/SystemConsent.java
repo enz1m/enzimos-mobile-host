@@ -16,6 +16,7 @@ public abstract class SystemConsent extends Activity {
     private boolean answered;
 
     void confirm(String title, String message, JSONObject request) {
+        if (getSystemService(android.app.KeyguardManager.class).isKeyguardLocked()) { answer(null); return; }
         AlertDialog dialog = new AlertDialog.Builder(this).setTitle(title).setMessage(message)
                 .setPositiveButton("Allow once", (d, w) -> answer(request))
                 .setNegativeButton("Cancel", (d, w) -> answer(null))

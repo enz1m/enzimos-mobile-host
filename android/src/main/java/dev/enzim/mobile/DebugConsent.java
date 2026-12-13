@@ -9,7 +9,6 @@ public final class DebugConsent extends SystemConsent {
 
     @Override protected void onCreate(Bundle state) {
         super.onCreate(state);
-        if (getSystemService(android.app.KeyguardManager.class).isKeyguardLocked()) { finish(); return; }
         Intent i = getIntent();
         String key = i.getStringExtra("key"), fingerprint = i.getStringExtra("fingerprints");
         String ssid = i.getStringExtra("ssid"), bssid = i.getStringExtra("bssid");
