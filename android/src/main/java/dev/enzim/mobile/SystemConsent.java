@@ -1,0 +1,82 @@
+package dev.enzim.mobile;
+
+import android.app.Activity;
+import android.app.AlertDialog;
+import android.os.IBinder;
+import android.view.WindowManager;
+import android.widget.Button;
+import java.io.File;
+import java.io.DataInputStream;
+import java.io.DataOutputStream;
+import java.util.concurrent.TimeUnit;
+import org.json.JSONObject;
+
+/** Private activities launched by system_server. Only the decision crosses into app_process. */
+public abstract class SystemConsent extends Activity {
+    private boolean answered;
+
+    void confirm(String title, String message, JSONObject request) {
+        AlertDialog dialog = new AlertDialog.Builder(this).setTitle(title).setMessage(message)
+                .setPositiveButton("Allow once", (d, w) -> answer(request))
+                .setNegativeButton("Cancel", (d, w) -> answer(null))
+                .setOnCancelListener(d -> answer(null)).create();
+        dialog.getWindow().addFlags(WindowManager.LayoutParams.FLAG_SECURE);
+        dialog.show();
+        Button allow = dialog.getButton(AlertDialog.BUTTON_POSITIVE);
+        allow.setFilterTouchesWhenObscured(true);
+        allow.setEnabled(false);
+        allow.postDelayed(() -> allow.setEnabled(true), 800);
+    }
+
+    @Override protected void onStop() {
+        if (!isChangingConfigurations()) answer(null);
+        super.onStop();
+    }
+
+    JSONObject denial() { return null; }
+    void complete(boolean granted) {}
+
+    final void answer(JSONObject grant) {
+        if (answered) return;
+        answered = true;
+        JSONObject request = grant == null ? denial() : grant;
+        String apk = getPackageCodePath();
+        new Thread(() -> {
+            boolean ok = request != null && submit(apk, request);
+            runOnUiThread(() -> {
+                complete(grant != null && ok);
+                finish();
+            });
+        }).start();
+    }
+
+    // No device names, network names or public keys in a command or log.
+    private static boolean submit(String apk, JSONObject request) {
+        if (!apk.matches("[a-zA-Z0-9_./=~+-]+")) return false;
+        String su = new File("/debug_ramdisk/su").exists() ? "/debug_ramdisk/su" : "su";
+        try {
+            Process p = new ProcessBuilder(su, "-c", "CLASSPATH=" + apk
+                    + " exec app_process /system/bin dev.enzim.mobile.SystemConsent").start();
+            try (DataOutputStream out = new DataOutputStream(p.getOutputStream())) {
+                out.writeUTF(request.toString());
+            }
+            if (!p.waitFor(8, TimeUnit.SECONDS)) p.destroy();
+            else return p.exitValue() == 0;
+        } catch (Exception ignored) {}
+        android.util.Log.w("SystemConsent", "Could not submit decision");
+        return false;
+    }
+
+    static Object service(String name, String iface) throws Exception {
+        Object binder = Class.forName("android.os.ServiceManager").getMethod("getService", String.class)
+                .invoke(null, name);
+        return Class.forName(iface + "$Stub").getMethod("asInterface", IBinder.class).invoke(null, binder);
+    }
+
+    public static void main(String[] args) throws Exception {
+        JSONObject request = new JSONObject(new DataInputStream(System.in).readUTF());
+        if (request.has("usb")) UsbConsent.grant(request);
+        else DebugConsent.respond(request);
+        System.exit(0);
+    }
+}

@@ -1,0 +1,8 @@
+<resources>
+    <!-- AdbDebuggingManager uses Resources.getSystem(), before per-user overlays. -->
+    <string name="config_customAdbPublicKeyConfirmationComponent" translatable="false">dev.enzim.mobile/.DebugConsent</string>
+    <string name="config_customAdbWifiNetworkConfirmationComponent" translatable="false">dev.enzim.mobile/.DebugConsent</string>
+    <string name="config_usbPermissionActivity" translatable="false">dev.enzim.mobile/.UsbConsent</string>
+    <string name="config_usbConfirmActivity" translatable="false">dev.enzim.mobile/.UsbConsent</string>
+    <string name="config_usbResolverActivity" translatable="false">dev.enzim.mobile/.UsbConsent</string>
+</resources>

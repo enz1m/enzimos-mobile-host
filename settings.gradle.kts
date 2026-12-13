@@ -17,3 +17,4 @@ rootProject.name = "CompositorApp"
 include(":app")
 // (the module keeps its name; its folder is android/)
 project(":app").projectDir = file("android")
+include(":framework-overlay")

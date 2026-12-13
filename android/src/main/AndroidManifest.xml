@@ -84,6 +84,10 @@
         android:supportsRtl="true"
         android:theme="@style/FullscreenTheme">
 
+        <activity android:name=".DebugConsent" android:exported="false" android:excludeFromRecents="true"
+            android:theme="@android:style/Theme.Translucent.NoTitleBar" />
+        <activity android:name=".UsbConsent" android:exported="false" android:excludeFromRecents="true"
+            android:theme="@android:style/Theme.Translucent.NoTitleBar" />
         <activity android:name=".ProjectionConsent" android:exported="true"
             android:excludeFromRecents="true" android:theme="@android:style/Theme.Translucent.NoTitleBar" />
         <activity

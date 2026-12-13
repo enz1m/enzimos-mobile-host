@@ -8,6 +8,8 @@
 # /data/adb/enzui-systemui-on (any content) brings SystemUI back from the next boot on.
 
 MODDIR=${0%/*}
+overlay="$MODDIR/system/product/overlay/EnzFramework.apk"
+rm -f "$overlay"
 LOG=/data/local/tmp/enzui-boot.log
 for d in system/priv-app/SystemUI system/system_ext/priv-app/SystemUI system/product/priv-app/SystemUI; do
     rm -rf "$MODDIR/$d"
@@ -23,5 +25,8 @@ for real in /system/priv-app/SystemUI /system_ext/priv-app/SystemUI /product/pri
         *) d=/system$real ;;
     esac
     mkdir -p "$MODDIR$d" && touch "$MODDIR$d/.replace"
+    if [ -f "$MODDIR/system/etc/EnzFramework.apk" ]; then
+        mkdir -p "${overlay%/*}" && cp "$MODDIR/system/etc/EnzFramework.apk" "$overlay"
+    fi
     echo "$(date '+%T') post-fs-data: SystemUI left out ($real)" >> $LOG
 done
