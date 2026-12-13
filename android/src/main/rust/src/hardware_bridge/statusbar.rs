@@ -73,6 +73,7 @@ pub(crate) fn spawn() {
                 match f.next() {
                     Some("systemui") => systemui = true,
                     Some("ready") => {
+                        log::info!("statusbar: the shell is Android's status bar");
                         if let Ok(mut g) = STDIN.lock() {
                             if let Some(stdin) = g.as_mut() {
                                 let state = if LOCKED.load(Ordering::SeqCst) { "locked" } else { "unlocked" };
@@ -156,7 +157,8 @@ pub(crate) fn spawn() {
                             send(&serde_json::json!({ "type": "android_toast_hide", "id": id }));
                         }
                     }
-                    _ => log::info!("statusbar: {line}"),
+                    Some("error") => log::warn!("statusbar: registration failed"),
+                    _ => {}
                 }
             }
         }
@@ -168,6 +170,10 @@ pub(crate) fn spawn() {
         if systemui {
             log::info!("statusbar: SystemUI is there, it is the status bar");
             return;
+        }
+        // Replies to a dead helper can never complete. Release its input surfaces.
+        for event in ["powerhide", "end", "simend"] {
+            send(&serde_json::json!({ "type": "android_prompt", "event": event }));
         }
         log::warn!("statusbar: helper ended, starting it again in 10 s");
         std::thread::sleep(Duration::from_secs(10));
