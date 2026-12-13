@@ -124,9 +124,11 @@ public final class EnzMonitor {
         protected void onCreate(Bundle savedInstanceState) {
             super.onCreate(savedInstanceState);
             Window w = getWindow();
-            // never focus or touches: input stays with the compositor's activity on the phone
-            w.addFlags(WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE
-                    | WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE
+            // no touches (input stays with the compositor's activity on the phone, which has the
+            // mouse captured), but the monitor's focused window: Android hides that display's
+            // status bar only for a focused window that asks for full screen
+            w.addFlags(WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE
+                    | WindowManager.LayoutParams.FLAG_ALT_FOCUSABLE_IM
                     | WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON
                     | WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS
                     | WindowManager.LayoutParams.FLAG_FULLSCREEN);

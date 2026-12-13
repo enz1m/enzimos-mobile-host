@@ -579,6 +579,7 @@ fn android_main(app: AndroidApp) {
         }
     }
 
+    hardware_bridge::clear_main_waker();
     log::info!("Compositor exited cleanly");
 }
 

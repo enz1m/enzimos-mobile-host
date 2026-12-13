@@ -301,16 +301,34 @@ fn wm_channel() -> &'static (Sender<WmCommand>, Mutex<Receiver<WmCommand>>) {
     })
 }
 
-static MAIN_WAKER: OnceCell<android_activity::AndroidAppWaker> = OnceCell::new();
+/// The running compositor loop's waker (None between loops: an activity restarted keeps the process,
+/// and waking a finished loop's looper aborts the app)
+static MAIN_WAKER: Mutex<Option<android_activity::AndroidAppWaker>> = Mutex::new(None);
 
 /// Register the main-loop waker so bridge threads can wake the event-driven compositor loop.
 pub fn set_main_waker(w: android_activity::AndroidAppWaker) {
-    let _ = MAIN_WAKER.set(w);
+    if let Ok(mut g) = MAIN_WAKER.lock() {
+        *g = Some(w);
+    }
+}
+
+/// The compositor loop ended: nothing to wake until the next one starts
+pub fn clear_main_waker() {
+    if let Ok(mut g) = MAIN_WAKER.lock() {
+        *g = None;
+    }
+}
+
+/// A compositor loop is running (its waker is registered)
+pub fn main_running() -> bool {
+    MAIN_WAKER.lock().map(|g| g.is_some()).unwrap_or(false)
 }
 
 pub fn wake_main() {
-    if let Some(w) = MAIN_WAKER.get() {
-        w.wake();
+    if let Ok(g) = MAIN_WAKER.lock() {
+        if let Some(w) = g.as_ref() {
+            w.wake();
+        }
     }
 }
 

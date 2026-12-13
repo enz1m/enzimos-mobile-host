@@ -9,13 +9,14 @@ import java.util.Set;
 /**
  * Desktop mode on a monitor the phone drives itself (DisplayPort over USB-C): Android keeps a newly
  * connected monitor switched off and asks on the phone whether to use it as a desktop or a mirror.
- * enzUI's desktop takes the monitor instead: this helper switches each connected external display
- * on as it comes, and sets its connection preference so Android doesn't ask for it again. The app
- * then puts its own full-screen window on it (CompositorActivity.MonitorPresentation).
+ * enzUI's desktop takes the monitor instead: this switches the connected external displays on and
+ * sets their connection preference, so Android switches them on by itself from then on and never
+ * asks. The app then puts its own full-screen window there (EnzMonitor.MonitorPresentation).
  *
- * Runs as root through `app_process` (like VdHelper), kept running while desktop mode is on: root
- * passes DisplayManagerService's MANAGE_DISPLAYS checks. Ends when its stdin closes (the compositor
- * stopped it or went away). Prints one line per monitor it switched on: `on <displayId> <uniqueId>`.
+ * One-shot, run as root through `app_process` (like VdHelper) when desktop.rs sees a DisplayPort
+ * connector become connected: root passes DisplayManagerService's MANAGE_DISPLAYS checks. The
+ * monitor reaches DisplayManager a moment after the connector, so it waits for one (up to 5 s).
+ * Prints `on <displayId> <uniqueId>` for each display it switched on.
  */
 @SuppressLint({"PrivateApi", "DiscouragedPrivateApi"})
 public final class EnzMonitorRoot {
@@ -34,45 +35,28 @@ public final class EnzMonitorRoot {
         Method getPref = g.getMethod("getExternalDisplayConnectionPreference", String.class);
         Method setPref = g.getMethod("setExternalDisplayConnectionPreference", String.class, int.class);
 
-        // the compositor closes our stdin to stop us (and it closes when the compositor dies)
-        Thread watch = new Thread(() -> {
-            try {
-                while (System.in.read() >= 0) { }
-            } catch (Exception ignored) { }
-            System.exit(0);
-        }, "stdin");
-        watch.setDaemon(true);
-        watch.start();
-
-        Set<Integer> done = new HashSet<>();
-        while (true) {
-            try {
-                Set<Integer> enabled = new HashSet<>();
-                for (int id : (int[]) ids.invoke(dm, false)) enabled.add(id);
-                Set<Integer> all = new HashSet<>();
-                for (int id : (int[]) ids.invoke(dm, true)) {
-                    all.add(id);
-                    if (enabled.contains(id)) continue;
-                    Object di = info.invoke(dm, id);
-                    if (di == null || di.getClass().getField("type").getInt(di) != TYPE_EXTERNAL) continue;
-                    String uid = (String) di.getClass().getField("uniqueId").get(di);
-                    // (no question next time: Android switches this monitor on by itself)
-                    if (uid != null && (int) getPref.invoke(dm, uid) == PREF_ASK) {
-                        setPref.invoke(dm, uid, PREF_DESKTOP);
-                    }
-                    enable.invoke(dm, id);
-                    if (done.add(id)) {
-                        System.out.println("on " + id + " " + uid);
-                        System.out.flush();
-                    }
+        long until = System.currentTimeMillis() + 5000;
+        while (System.currentTimeMillis() < until) {
+            Set<Integer> enabled = new HashSet<>();
+            for (int id : (int[]) ids.invoke(dm, false)) enabled.add(id);
+            boolean seen = false;
+            for (int id : (int[]) ids.invoke(dm, true)) {
+                Object di = info.invoke(dm, id);
+                if (di == null || di.getClass().getField("type").getInt(di) != TYPE_EXTERNAL) continue;
+                seen = true;
+                String uid = (String) di.getClass().getField("uniqueId").get(di);
+                // (no question next time: Android switches this monitor on by itself)
+                if (uid != null && (int) getPref.invoke(dm, uid) == PREF_ASK) {
+                    setPref.invoke(dm, uid, PREF_DESKTOP);
                 }
-                // (a monitor unplugged and plugged in again is reported again)
-                done.retainAll(all);
-            } catch (Throwable t) {
-                System.err.println("monitor: " + t);
+                if (!enabled.contains(id)) {
+                    enable.invoke(dm, id);
+                    System.out.println("on " + id + " " + uid);
+                }
             }
-            // Android's question comes as soon as a monitor connects: answered within a moment
-            Thread.sleep(400);
+            if (seen) return;
+            Thread.sleep(200);
         }
+        System.out.println("no monitor");
     }
 }

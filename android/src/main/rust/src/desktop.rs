@@ -176,10 +176,13 @@ pub extern "C" fn Java_dev_enzim_mobile_EnzMonitor_onMonitorSurface(
     };
     log::info!("Desktop: monitor window {:?}", win.map(|m| (m.w, m.h)));
     CHANGED.store(true, Ordering::Release);
-    crate::hardware_bridge::wake_main();
-    let (lock, cv) = &MON_APPLIED;
-    if let Ok(g) = lock.lock() {
-        let _ = cv.wait_timeout_while(g, Duration::from_secs(1), |a| *a < serial);
+    // (no compositor loop running: nothing draws into the window, nothing to wait for)
+    if crate::hardware_bridge::main_running() {
+        crate::hardware_bridge::wake_main();
+        let (lock, cv) = &MON_APPLIED;
+        if let Ok(g) = lock.lock() {
+            let _ = cv.wait_timeout_while(g, Duration::from_secs(1), |a| *a < serial);
+        }
     }
     // each fromSurface took a reference of its own: the old one's goes (also for the same window
     // at a new size, which holds the new reference)
@@ -191,49 +194,101 @@ pub extern "C" fn Java_dev_enzim_mobile_EnzMonitor_onMonitorSurface(
     }
 }
 
-/// The root helper that switches monitors on as they connect (`EnzMonitorRoot`), while desktop
-/// mode is on
+/// Monitors the phone drives itself, while desktop mode is on: a small root loop reports the
+/// DisplayPort connectors' state each second (sysfs, which only root can read); when one becomes
+/// connected, `EnzMonitorRoot` runs once to switch the monitor on before Android asks about it.
+/// Phones without a DisplayPort connector stop the loop at once.
 struct MonitorHelper {
     child: Option<crate::su::Child>,
+    /// The connectors' state lines, from the loop's reader thread
+    rx: Option<std::sync::mpsc::Receiver<String>>,
+    connected: bool,
+    /// No connector on this phone: nothing to watch
+    none: bool,
     retry_at: Option<std::time::Instant>,
 }
 
+const CONNECTOR_LOOP: &str = "while :; do echo \"$(cat /sys/class/drm/card*-DP-*/status 2>/dev/null | tr '\\n' ' ')\"; sleep 1; done";
+
 impl MonitorHelper {
-    fn keep(&mut self, on: bool) {
-        if let Some(c) = self.child.as_mut() {
-            if !on || c.try_wait() {
-                // (its stdin closing stops it)
-                c.stdin = None;
-                if on {
-                    log::warn!("Desktop: monitor helper ended");
-                    self.retry_at = Some(std::time::Instant::now() + Duration::from_secs(10));
-                } else {
-                    c.wait();
-                }
-                self.child = None;
-            }
-            return;
-        }
-        if !on || self.retry_at.is_some_and(|t| std::time::Instant::now() < t) {
-            return;
-        }
-        let Some(apk) = crate::hardware_bridge::apk_path() else { return };
-        if !apk.chars().all(|ch| ch.is_ascii_alphanumeric() || "/._-=~".contains(ch)) {
-            return;
-        }
-        let mut child = crate::su::spawn_piped(&format!("CLASSPATH={apk} exec app_process /system/bin dev.enzim.mobile.EnzMonitorRoot"));
-        if let Some(out) = child.as_mut().and_then(|c| c.stdout.take()) {
-            let _ = std::thread::Builder::new().name("monitor-helper".into()).spawn(move || {
-                use std::io::BufRead;
-                for line in std::io::BufReader::new(out).lines().map_while(Result::ok) {
-                    log::info!("Desktop: monitor helper: {line}");
-                }
-            });
-        }
-        log::info!("Desktop: monitor helper {}", if child.is_some() { "started" } else { "couldn't start" });
-        self.retry_at = child.is_none().then(|| std::time::Instant::now() + Duration::from_secs(10));
-        self.child = child;
+    fn new() -> Self {
+        MonitorHelper { child: None, rx: None, connected: false, none: false, retry_at: None }
     }
+
+    fn stop(&mut self) {
+        if let Some(mut c) = self.child.take() {
+            c.kill();
+            c.wait();
+        }
+        self.rx = None;
+        self.connected = false;
+    }
+
+    fn keep(&mut self, on: bool) {
+        if !on || self.none {
+            self.stop();
+            return;
+        }
+        if self.child.as_mut().is_some_and(|c| c.try_wait()) {
+            self.child = None;
+            self.rx = None;
+            self.retry_at = Some(std::time::Instant::now() + Duration::from_secs(10));
+        }
+        if self.child.is_none() {
+            if self.retry_at.is_some_and(|t| std::time::Instant::now() < t) {
+                return;
+            }
+            let Some(mut child) = crate::su::spawn_piped(CONNECTOR_LOOP) else {
+                self.retry_at = Some(std::time::Instant::now() + Duration::from_secs(10));
+                return;
+            };
+            let (tx, rx) = std::sync::mpsc::channel();
+            if let Some(out) = child.stdout.take() {
+                let _ = std::thread::Builder::new().name("monitor-connector".into()).spawn(move || {
+                    use std::io::BufRead;
+                    for line in std::io::BufReader::new(out).lines().map_while(Result::ok) {
+                        if tx.send(line).is_err() {
+                            break;
+                        }
+                    }
+                });
+            }
+            self.child = Some(child);
+            self.rx = Some(rx);
+        }
+        let mut latest = None;
+        if let Some(rx) = self.rx.as_ref() {
+            while let Ok(l) = rx.try_recv() {
+                latest = Some(l);
+            }
+        }
+        let Some(state) = latest else { return };
+        let state = state.trim();
+        if state.is_empty() {
+            log::info!("Desktop: no DisplayPort connector on this phone");
+            self.none = true;
+            self.stop();
+            return;
+        }
+        let now = state.split_whitespace().any(|s| s == "connected");
+        if now && !self.connected {
+            log::info!("Desktop: a monitor is connected to the phone");
+            take_monitor();
+        }
+        self.connected = now;
+    }
+}
+
+/// Switch a newly connected monitor on before Android asks about it (`EnzMonitorRoot`, once)
+fn take_monitor() {
+    let Some(apk) = crate::hardware_bridge::apk_path() else { return };
+    if !apk.chars().all(|ch| ch.is_ascii_alphanumeric() || "/._-=~".contains(ch)) {
+        return;
+    }
+    let _ = std::thread::Builder::new().name("monitor-take".into()).spawn(move || {
+        let out = run_su(&format!("CLASSPATH={apk} app_process /system/bin dev.enzim.mobile.EnzMonitorRoot"));
+        log::info!("Desktop: monitor helper: {:?}", out.map(|o| o.trim().to_owned()));
+    });
 }
 
 /// A monitor change is waiting for the main loop
@@ -379,7 +434,7 @@ pub fn spawn_watcher() {
         // when DisplayLinkManager was last seen running: checking costs a root process (and
         // bionic's posix_spawn makes ART log a stack trace for each), so only every 30 s
         let mut manager_seen: Option<std::time::Instant> = None;
-        let mut helper = MonitorHelper { child: None, retry_at: None };
+        let mut helper = MonitorHelper::new();
         loop {
             std::thread::sleep(Duration::from_millis(500));
             let enabled = ENABLED.load(Ordering::Relaxed);
