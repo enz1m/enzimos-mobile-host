@@ -118,7 +118,7 @@ public final class EnzStatusBarRoot {
         private int nextToast = 1;
         /** The prompt on screen: its receiver, request, operation (the app's challenge), user,
          * whether a match needs confirming, its sensor; null when none */
-        private Object promptReceiver;
+        private volatile Object promptReceiver;
         private long promptRequest, promptOperation;
         private int promptUser, promptSensor = -1;
         private boolean promptConfirm, promptDone;
@@ -133,9 +133,14 @@ public final class EnzStatusBarRoot {
                 for (Method m : iface.getMethods()) methods.put(m.getName(), m);
                 for (Field f : stub.getDeclaredFields()) {
                     if (!f.getName().startsWith("TRANSACTION_")) continue;
-                    f.setAccessible(true);
                     Method m = methods.get(f.getName().substring("TRANSACTION_".length()));
-                    if (m != null) byCode.put(f.getInt(null), m);
+                    if (m == null || f.getType() != int.class) continue;
+                    try {
+                        f.setAccessible(true);
+                        byCode.put(f.getInt(null), m);
+                    } catch (ReflectiveOperationException | RuntimeException ignored) {
+                        // One unavailable transaction must not disable later ones.
+                    }
                 }
             } catch (Throwable t) {
                 System.err.println("statusbar: " + t);
@@ -238,10 +243,7 @@ public final class EnzStatusBarRoot {
                     emit("authok");
                     if (!promptConfirm) {
                         // (the tick for a moment, then away, as Android's own prompt)
-                        new Thread(() -> {
-                            sleep(450);
-                            dismiss(4, null);
-                        }).start();
+                        dismissLater(450, 4);
                     }
                     break;
                 }
@@ -255,14 +257,12 @@ public final class EnzStatusBarRoot {
                     emit("autherror " + error);
                     // canceled for the PIN (the shell asked for it): the prompt stays, now for the PIN
                     if (error == 5 && Boolean.TRUE.equals(pinRequested)) break;
-                    new Thread(() -> {
-                        sleep(1400);
-                        dismiss(5, null);
-                    }).start();
+                    dismissLater(1400, 5);
                     break;
                 }
                 case "hideAuthenticationDialog": {
                     synchronized (this) {
+                        if (a.length > 0 && a[0] instanceof Long && (Long) a[0] != promptRequest) break;
                         promptReceiver = null;
                         promptDone = true;
                     }
@@ -277,15 +277,24 @@ public final class EnzStatusBarRoot {
         private volatile Boolean pinRequested = false;
 
         /** The prompt goes, with the reason Android expects (BiometricPrompt.DISMISSED_REASON_*) */
-        private void dismiss(int reason, byte[] attestation) {
+        private void dismissLater(long delay, int reason) {
+            Object receiver = promptReceiver;
+            new Thread(() -> {
+                sleep(delay);
+                dismiss(receiver, reason, null);
+            }).start();
+        }
+
+        private void dismiss(Object receiver, int reason, byte[] attestation) {
             Object r;
             synchronized (this) {
-                if (promptDone || promptReceiver == null) return;
+                if (promptDone || promptReceiver == null || receiver != promptReceiver) return;
                 promptDone = true;
                 r = promptReceiver;
+                promptReceiver = null;
+                emit("authend");
             }
             invoke(r, "onDialogDismissed", new Class<?>[] {int.class, byte[].class}, reason, attestation);
-            emit("authend");
         }
 
         /** The shell's answer to the prompt (stdin) */
@@ -310,14 +319,19 @@ public final class EnzStatusBarRoot {
             }
             if (r == null) return;
             switch (f[0]) {
-                case "cancel": dismiss(3, null); break;
-                case "negative": dismiss(2, null); break;
-                case "confirm": dismiss(1, null); break;
+                case "cancel": dismiss(r, 3, null); break;
+                case "negative": dismiss(r, 2, null); break;
+                case "confirm": dismiss(r, 1, null); break;
                 case "usepin":
                     pinRequested = true;
                     invoke(r, "onDeviceCredentialPressed", new Class<?>[0]);
                     break;
-                case "pin": if (f.length == 2) checkPin(f[1]); break;
+                case "pin":
+                    if (f.length == 2) {
+                        try { checkPin(r, f[1]); }
+                        catch (Exception e) { dismiss(r, 5, null); }
+                    }
+                    break;
                 case "touch": if (f.length == 5) touch(f[1].equals("down"), Float.parseFloat(f[2]), Float.parseFloat(f[3]), Float.parseFloat(f[4])); break;
                 default: break;
             }
@@ -325,29 +339,41 @@ public final class EnzStatusBarRoot {
 
         /** The PIN instead of a finger: Android's lock settings check it (gatekeeper, its own
          * throttling); a match gives the proof the app's keys ask for, tied to its challenge */
-        private void checkPin(String digits) throws Exception {
+        private void checkPin(Object receiver, String digits) throws Exception {
+            int user;
+            long operation;
+            synchronized (this) {
+                if (promptReceiver != receiver) return;
+                user = promptUser;
+                operation = promptOperation;
+            }
             Object ls = Class.forName("com.android.internal.widget.ILockSettings$Stub").getMethod("asInterface", IBinder.class)
                     .invoke(null, (IBinder) Class.forName("android.os.ServiceManager").getMethod("getService", String.class).invoke(null, "lock_settings"));
             Class<?> credClass = Class.forName("com.android.internal.widget.LockscreenCredential");
             Object cred = credClass.getMethod("createPin", CharSequence.class).invoke(null, digits);
             try {
                 // VERIFY_FLAG_REQUEST_GK_PW_HANDLE: a handle to turn into the challenge's proof
-                Object resp = ls.getClass().getMethod("verifyCredential", credClass, int.class, int.class).invoke(ls, cred, promptUser, 1);
+                Object resp = ls.getClass().getMethod("verifyCredential", credClass, int.class, int.class).invoke(ls, cred, user, 1);
                 Class<?> rc = resp.getClass();
                 if (!(Boolean) rc.getMethod("isMatched").invoke(resp)) {
-                    emit("authpin wrong " + rc.getMethod("getTimeout").invoke(resp));
+                    synchronized (this) {
+                        if (promptReceiver == receiver) emit("authpin wrong " + rc.getMethod("getTimeout").invoke(resp));
+                    }
                     return;
                 }
                 long handle = (Long) rc.getMethod("getGatekeeperPasswordHandle").invoke(resp);
-                Object hatResp = ls.getClass().getMethod("verifyGatekeeperPasswordHandle", long.class, long.class, int.class)
-                        .invoke(ls, handle, promptOperation, promptUser);
-                byte[] hat = (byte[]) hatResp.getClass().getMethod("getGatekeeperHAT").invoke(hatResp);
+                byte[] hat;
                 try {
-                    ls.getClass().getMethod("removeGatekeeperPasswordHandle", long.class).invoke(ls, handle);
-                } catch (Throwable ignored) {
+                    Object hatResp = ls.getClass().getMethod("verifyGatekeeperPasswordHandle", long.class, long.class, int.class)
+                            .invoke(ls, handle, operation, user);
+                    hat = (byte[]) hatResp.getClass().getMethod("getGatekeeperHAT").invoke(hatResp);
+                } finally {
+                    try {
+                        ls.getClass().getMethod("removeGatekeeperPasswordHandle", long.class).invoke(ls, handle);
+                    } catch (ReflectiveOperationException ignored) {}
                 }
-                emit("authpin ok");
-                dismiss(7, hat);
+                if (hat == null || hat.length == 0) { dismiss(receiver, 5, null); return; }
+                dismiss(receiver, 7, hat);
             } finally {
                 try {
                     credClass.getMethod("zeroize").invoke(cred);
