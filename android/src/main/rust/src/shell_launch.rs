@@ -231,6 +231,7 @@ while true; do
     PATH=/usr/local/sbin:/usr/local/bin:/usr/bin \
     XDG_RUNTIME_DIR=/tmp \
     WAYLAND_DISPLAY=/androidcache/wayland-0 \
+    ICED_IMAGE_ATLAS_SIZE=512 \
     $gpu \
     /usr/local/bin/phone-shell >>$log 2>&1 </dev/null
   echo "[supervisor] phone-shell exited ($?)" >>$log
