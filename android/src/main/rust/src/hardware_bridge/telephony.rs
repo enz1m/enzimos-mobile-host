@@ -329,3 +329,19 @@ pub(crate) fn parse_content_row(line: &str) -> std::collections::HashMap<String,
     }
     map
 }
+
+/// APN credentials must never appear in su arguments, diagnostics or broadcasts.
+pub(crate) fn apn_request(request: &serde_json::Value) -> Option<String> {
+    use std::io::{Read, Write};
+    let apk = apk_path().filter(|a| a.chars().all(|c| c.is_ascii_alphanumeric() || "/._-=~".contains(c)))?;
+    let mut child = crate::su::spawn_piped(&format!(
+        "CLASSPATH={apk} exec app_process /system/bin dev.enzim.mobile.ApnRoot"
+    ))?;
+    let mut reply = String::new();
+    let written = child.stdin.take().map(|mut input| writeln!(input, "{request}"));
+    let read = child.stdout.take().map(|mut output| output.read_to_string(&mut reply));
+    child.wait();
+    written?.ok()?;
+    read?.ok()?;
+    Some(reply)
+}

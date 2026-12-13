@@ -115,10 +115,13 @@ pub(crate) fn handle_client(
                     }
                     _ => {}
                 }
-                let reply = service_request(&request.to_string())
-                    .ok()
-                    .and_then(|r| serde_json::from_str::<serde_json::Value>(&r).ok())
-                    .unwrap_or_else(|| serde_json::json!({ "ok": false, "error": "phone side not ready" }));
+                let reply = if request["op"] == "apn" {
+                    apn_request(&request)
+                } else {
+                    service_request(&request.to_string()).ok()
+                }
+                .and_then(|r| serde_json::from_str::<serde_json::Value>(&r).ok())
+                .unwrap_or_else(|| serde_json::json!({ "ok": false, "error": "phone side not ready" }));
                 let resp = DataResponse { msg_type: "data", kind: "service", items: vec![reply] };
                 if let Ok(mut json) = serde_json::to_string(&resp) {
                     json.push('\n');
