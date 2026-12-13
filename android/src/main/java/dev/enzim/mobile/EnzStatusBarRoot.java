@@ -299,8 +299,15 @@ public final class EnzStatusBarRoot {
                     powerOpen = false;
                     service.getClass().getMethod("onGlobalActionsHidden").invoke(service);
                     if (f[1].equals("off")) service.getClass().getMethod("shutdown").invoke(service);
-                    if (f[1].equals("restart")) service.getClass().getMethod("reboot", boolean.class, String.class)
-                            .invoke(service, false, "userrequested");
+                    if (f[1].equals("restart")) {
+                        // Lineage adds the reason even on API 35. AOSP 35/36 only takes safeMode.
+                        try {
+                            service.getClass().getMethod("reboot", boolean.class, String.class)
+                                    .invoke(service, false, "userrequested");
+                        } catch (NoSuchMethodException aosp) {
+                            service.getClass().getMethod("reboot", boolean.class).invoke(service, false);
+                        }
+                    }
                 }
                 return;
             }

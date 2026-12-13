@@ -84,8 +84,18 @@ public final class ProjectionConsent extends Activity {
                 .invoke(null, "media_projection");
         Object manager = Class.forName("android.media.projection.IMediaProjectionManager$Stub")
                 .getMethod("asInterface", IBinder.class).invoke(null, binder);
-        Object projection = manager.getClass().getMethod("createProjection", int.class, String.class, int.class,
-                boolean.class, int.class).invoke(manager, uid, args[1], 0, false, Integer.parseInt(args[2]));
+        int display = Integer.parseInt(args[2]);
+        Object projection;
+        try {
+            // Lineage 22.2 backported the display argument to API 35.
+            projection = manager.getClass().getMethod("createProjection", int.class, String.class, int.class,
+                    boolean.class, int.class).invoke(manager, uid, args[1], 0, false, display);
+        } catch (NoSuchMethodException older) {
+            // Never substitute the main display for a different consent target.
+            if (android.os.Build.VERSION.SDK_INT != 35 || display != android.view.Display.DEFAULT_DISPLAY) return;
+            projection = manager.getClass().getMethod("createProjection", int.class, String.class, int.class,
+                    boolean.class).invoke(manager, uid, args[1], 0, false);
+        }
         Bundle extras = new Bundle();
         extras.putBinder(EXTRA, ((android.os.IInterface) projection).asBinder());
         context.sendBroadcast(new Intent(args[3]).setPackage("dev.enzim.mobile").putExtras(extras));
