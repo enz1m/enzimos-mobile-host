@@ -133,6 +133,7 @@ fn android_main(app: AndroidApp) {
     // Top refresh rate while anything moves (see perf_hint::set_window_frame_rate)
     let mut rate_boost = false;
     let mut last_busy = std::time::Instant::now();
+    let mut last_callbacks = std::time::Instant::now();
     let mut last_render = std::time::Instant::now();
     // when the last frame began (desktop mode paces frame starts, not ends)
     let mut frame_started = std::time::Instant::now();
@@ -503,7 +504,7 @@ fn android_main(app: AndroidApp) {
             }
         }
 
-        // Render only when dirty / animating (plus a 1s keep-alive so nothing can starve)
+        // Keep frame callbacks flowing even when the displayed pixels are unchanged.
         let animating = compositor.is_animating();
         let settle_due = compositor.since_last_commit() < Duration::from_millis(900)
             && last_render.elapsed() >= Duration::from_millis(90);
@@ -511,17 +512,24 @@ fn android_main(app: AndroidApp) {
         // is read back for the dock: at most one per 60 Hz refresh, the rate DisplayLink sends
         // (unpaced, a cursor sweep drew ~104 a second)
         let desktop_paced = desktop_on.is_some() && frame_started.elapsed() < DESKTOP_FRAME;
+        let draw = compositor.needs_redraw()
+            || animating
+            || (hardware_bridge::iris_active() && desktop_on.is_none())
+            || settle_due;
         if (has_window || desktop_on.is_some())
             && !desktop_paced
-            && (compositor.needs_redraw()
-                || animating
-                || (hardware_bridge::iris_active() && desktop_on.is_none())
-                || settle_due
-                || last_render.elapsed() >= Duration::from_secs(1))
+            && (draw || last_callbacks.elapsed() >= Duration::from_secs(1))
         {
+            last_callbacks = std::time::Instant::now();
+            let surfaces = compositor.get_surfaces_to_render();
+            // The starvation watchdog only owes clients their callbacks. Keep retrying
+            // incomplete imports and keep the external display's existing refresh policy.
+            if !draw && import_retries == 0 && desktop_on.is_none() {
+                compositor.send_frame_callbacks(&surfaces);
+                continue;
+            }
             frame_started = std::time::Instant::now();
             compositor.mark_drawn();
-            let surfaces = compositor.get_surfaces_to_render();
             if let Some(ref mut r) = renderer {
                 // (the phone panel's screen off / on: the monitor of desktop mode keeps its picture,
                 // the desktop's own lock screen included, while the phone's screen is off)
