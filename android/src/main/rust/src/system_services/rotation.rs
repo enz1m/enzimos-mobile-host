@@ -94,6 +94,7 @@ pub extern "system" fn Java_dev_enzim_mobile_RotationController_onRotationStateC
     }) {
         log::warn!("Failed to send rotation update: {}", e);
     }
+    crate::hardware_bridge::wake_poll();
 }
 
 /// Alias for set_auto_rotate_enabled for consistent API

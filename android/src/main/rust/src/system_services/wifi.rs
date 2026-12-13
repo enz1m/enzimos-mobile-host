@@ -120,6 +120,7 @@ pub extern "system" fn Java_dev_enzim_mobile_WifiStateMonitor_onWifiStateChanged
     if let Err(e) = sender.send(WifiUpdate { status }) {
         log::error!("Failed to send WiFi update: {:?}", e);
     }
+    crate::hardware_bridge::wake_poll();
 }
 
 /// Toggle WiFi enabled state

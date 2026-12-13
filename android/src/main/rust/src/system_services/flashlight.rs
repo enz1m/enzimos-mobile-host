@@ -98,6 +98,7 @@ pub extern "system" fn Java_dev_enzim_mobile_FlashlightController_onFlashlightSt
     }) {
         log::warn!("Failed to send flashlight update: {}", e);
     }
+    crate::hardware_bridge::wake_poll();
 }
 
 /// Alias for set_flashlight_enabled for consistent API

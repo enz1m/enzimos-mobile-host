@@ -79,6 +79,15 @@ static SCREEN_ASLEEP: AtomicBool = AtomicBool::new(false);
 /// EnzInCallService reports a call: its state is the truth, the telephony poll mustn't overwrite it
 /// (a withheld number left `call_number` empty, which let the poll's "offhook" through)
 static INCALL_LIVE: AtomicBool = AtomicBool::new(false);
+// Coalesce bursts of JNI updates. A queued signal survives a race with the drain.
+static POLL_WAKE: std::sync::OnceLock<std::sync::mpsc::SyncSender<()>> = std::sync::OnceLock::new();
+
+pub(crate) fn wake_poll() {
+    if let Some(tx) = POLL_WAKE.get() {
+        let _ = tx.try_send(());
+    }
+}
+
 /// Set on screen wake to trigger an immediate state refresh
 static FORCE_REFRESH: AtomicBool = AtomicBool::new(false);
 /// True once event-driven EnzNotificationListener is delivering live notifications (skips dumpsys!)
@@ -652,6 +661,8 @@ pub fn start() {
     std::thread::Builder::new()
         .name("hw-bridge-poll".into())
         .spawn(move || {
+            let (tx, wake) = std::sync::mpsc::sync_channel(1);
+            let _ = POLL_WAKE.set(tx);
             let mut last_battery_check = Instant::now();
             let mut last_extras_check = Instant::now();
             let mut last_time_check = Instant::now() - Duration::from_secs(60);
@@ -724,7 +735,7 @@ pub fn start() {
 
                 // Pause background dumpsys/su polling completely while screen is asleep!
                 if is_screen_asleep() {
-                    std::thread::sleep(Duration::from_millis(500));
+                    let _ = wake.recv_timeout(Duration::from_secs(3));
                     continue;
                 }
 
@@ -763,7 +774,7 @@ pub fn start() {
                     }
                 }
 
-                std::thread::sleep(Duration::from_millis(100));
+                let _ = wake.recv_timeout(Duration::from_secs(1));
             }
         })
         .expect("Failed to spawn hw-bridge-poll thread");

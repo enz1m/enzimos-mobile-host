@@ -100,6 +100,7 @@ pub extern "system" fn Java_dev_enzim_mobile_BrightnessController_onBrightnessSt
     }) {
         log::warn!("Failed to send brightness update: {}", e);
     }
+    crate::hardware_bridge::wake_poll();
 }
 
 /// Set brightness via Java's BrightnessController.setSystemBrightness static method

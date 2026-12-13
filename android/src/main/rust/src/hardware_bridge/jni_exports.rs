@@ -204,6 +204,7 @@ pub extern "C" fn Java_dev_enzim_mobile_CompositorActivity_onScreenWoke(
     cache_activity_class(&env, &class);
     SCREEN_ASLEEP.store(false, Ordering::Relaxed);
     FORCE_REFRESH.store(true, Ordering::Relaxed);
+    wake_poll();
     if let Ok(mut t) = WOKE_AT.lock() {
         *t = Some(std::time::Instant::now());
     }

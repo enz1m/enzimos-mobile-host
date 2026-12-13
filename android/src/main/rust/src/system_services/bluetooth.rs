@@ -121,6 +121,7 @@ pub extern "system" fn Java_dev_enzim_mobile_BluetoothStateMonitor_onBluetoothSt
     if let Err(e) = sender.send(BluetoothUpdate { status }) {
         log::error!("Failed to send Bluetooth update: {:?}", e);
     }
+    crate::hardware_bridge::wake_poll();
 }
 
 /// Toggle Bluetooth enabled state

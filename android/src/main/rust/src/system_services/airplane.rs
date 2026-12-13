@@ -94,6 +94,7 @@ pub extern "system" fn Java_dev_enzim_mobile_AirplaneModeController_onAirplaneMo
     }) {
         log::warn!("Failed to send airplane mode update: {}", e);
     }
+    crate::hardware_bridge::wake_poll();
 }
 
 /// Alias for set_airplane_mode_enabled for consistent API
