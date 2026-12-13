@@ -37,6 +37,8 @@ import java.util.Map;
  */
 @SuppressLint({"PrivateApi", "DiscouragedPrivateApi"})
 public final class EnzStatusBarRoot {
+    // Hidden BiometricConstants value used by the status bar for a non-match.
+    private static final int BIOMETRIC_PAUSED_REJECTED = 100;
     static final String DESCRIPTOR = "com.android.internal.statusbar.IStatusBar";
 
     private static synchronized void emit(String s) {
@@ -261,6 +263,8 @@ public final class EnzStatusBarRoot {
                 case "onBiometricError": {
                     int error = (Integer) a[1];
                     emit("autherror " + error);
+                    // Android keeps the fingerprint request alive after a non-match.
+                    if (error == BIOMETRIC_PAUSED_REJECTED) break;
                     // canceled for the PIN (the shell asked for it): the prompt stays, now for the PIN
                     if (error == 5 && Boolean.TRUE.equals(pinRequested)) break;
                     dismissLater(1400, 5);
