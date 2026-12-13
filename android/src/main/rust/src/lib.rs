@@ -283,8 +283,19 @@ fn android_main(app: AndroidApp) {
             0
         } else if settling {
             30
+        } else if desktop_on.is_none()
+            && last_render.elapsed() >= Duration::from_secs(1)
+            && compositor.state.recent_commits.is_empty()
+            && compositor.state.back_probe.is_none()
+            && !compositor.state.text_input_active
+            && !compositor.android_visible()
+        {
+            // Input, Wayland and bridge traffic wake the looper directly. Bound the
+            // quiet wait by the next frame callback even if other wakes interrupt it.
+            let remaining = Duration::from_secs(1).saturating_sub(last_callbacks.elapsed());
+            remaining.as_millis().clamp(1, 500) as u64
         } else {
-            // Idle: still wake periodically for debounce timers (OSK hide, etc.)
+            // Keep the shorter timer for debounce, import retries and active displays.
             100
         };
         app.poll_events(Some(Duration::from_millis(poll_ms)), |event| match event {

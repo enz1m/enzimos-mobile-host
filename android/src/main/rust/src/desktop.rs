@@ -426,6 +426,13 @@ pub fn session(on: bool) {
 
 /// Watch for the dock, run its driver while it's there and follow the monitor the shim reports
 pub fn spawn_watcher() {
+    // Activity recreation starts another compositor in the same process. Reapply
+    // the existing monitor there without leaving another polling thread behind.
+    static STARTED: AtomicBool = AtomicBool::new(false);
+    if STARTED.swap(true, Ordering::AcqRel) {
+        CHANGED.store(true, Ordering::Release);
+        return;
+    }
     ENABLED.store(!std::path::Path::new(OFF_MARKER).exists(), Ordering::Relaxed);
     let _ = std::thread::Builder::new().name("desktop-watch".into()).spawn(|| {
         let mut dock = false;
@@ -487,6 +494,7 @@ pub fn spawn_watcher() {
                     *g = monitor;
                 }
                 CHANGED.store(true, Ordering::Release);
+                crate::hardware_bridge::wake_main();
             }
         }
     });
