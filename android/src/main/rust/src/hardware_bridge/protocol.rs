@@ -562,6 +562,9 @@ pub(crate) enum BridgeCommand {
     GetFingerprintSensor,
     /// A finger on (`down`) or off an under-display sensor, in the panel's pixels
     FingerprintTouch { down: bool, x: f32, y: f32, size: f32 },
+    /// The answer to an Android app's BiometricPrompt (the shell draws it): cancel | negative |
+    /// confirm | usepin | pin <digits>
+    AndroidPromptAnswer { answer: Secret },
     FingerprintRename { id: i32, name: String },
     FingerprintRemove { id: i32 },
     /// Add a print; `pin` is Android's own lock PIN (it guards enrollment). Progress comes back as

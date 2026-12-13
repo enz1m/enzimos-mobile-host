@@ -31,7 +31,7 @@ impl CompositorHandler for AppState {
         // (an overlay drawn above everything, the toast's first frame too: it isn't among the last
         // frame's surfaces yet, and waited for an unrelated redraw to appear)
         let overlay = self.space.elements().any(|w| {
-            matches!(window_shell_role(w), ShellRole::Toast | ShellRole::Hud | ShellRole::HudWide | ShellRole::Preview | ShellRole::Banner)
+            matches!(window_shell_role(w), ShellRole::Toast | ShellRole::Prompt | ShellRole::Hud | ShellRole::HudWide | ShellRole::Preview | ShellRole::Banner)
                 && w.wl_surface().is_some_and(|s| *s == root)
         });
         let visible = is_popup

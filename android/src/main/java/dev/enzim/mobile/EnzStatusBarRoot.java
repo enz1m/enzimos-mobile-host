@@ -26,7 +26,16 @@ import java.util.Map;
  * STATUS_BAR_SERVICE, which root passes. Kept running while the compositor runs; ends when its
  * stdin closes. Exits at once, printing `systemui`, when SystemUI is there (it is the status bar).
  *
- * stdout, one line each:  toast <id> <long 0|1> <package> <text, base64>  |  toasthide <id>
+ * Apps' BiometricPrompt comes the same way (Android shows it in its status bar's process): the
+ * shell draws the prompt, a finger on an under-display sensor's mark goes to the prompt's request,
+ * a PIN instead is checked by Android's lock settings and its proof handed back.
+ *
+ * stdout, one line each:
+ *   toast <id> <long 0|1> <package> <text, base64>  |  toasthide <id>
+ *   auth <request> <biometric 0|1> <pin 0|1> <confirm 0|1> <sensor> <json, base64>  (a prompt)
+ *   authok  |  authhelp <text, base64>  |  autherror <code>  |  authpin <ok | wrong <ms>>  |  authend
+ * stdin, one line each (the prompt's answers):
+ *   cancel | negative | confirm | usepin | pin <digits> | touch <down|up> <x> <y> <size>
  */
 @SuppressLint({"PrivateApi", "DiscouragedPrivateApi"})
 public final class EnzStatusBarRoot {
@@ -60,7 +69,14 @@ public final class EnzStatusBarRoot {
         emit("ready");
         // stdin closing (the compositor stopped or went) ends us; Android then has no status bar again
         try (BufferedReader in = new BufferedReader(new InputStreamReader(System.in))) {
-            while (in.readLine() != null) { }
+            String line;
+            while ((line = in.readLine()) != null) {
+                try {
+                    bar.answer(line.trim());
+                } catch (Throwable t) {
+                    System.err.println("statusbar answer: " + t);
+                }
+            }
         } catch (Throwable ignored) {
         }
         System.exit(0);
@@ -91,6 +107,13 @@ public final class EnzStatusBarRoot {
         private final Map<Integer, Method> byCode = new HashMap<>();
         private final Map<String, Object[]> toasts = new HashMap<>();
         private int nextToast = 1;
+        /** The prompt on screen: its receiver, request, operation (the app's challenge), user,
+         * whether a match needs confirming, its sensor; null when none */
+        private Object promptReceiver;
+        private long promptRequest, promptOperation;
+        private int promptUser, promptSensor = -1;
+        private boolean promptConfirm, promptDone;
+        private long downAt;
 
         Bar() {
             attachInterface(null, DESCRIPTOR);
@@ -122,6 +145,7 @@ public final class EnzStatusBarRoot {
                 data.enforceInterface(DESCRIPTOR);
                 Object[] a = read(data, m.getParameterTypes());
                 if (a != null) handle(m.getName(), a);
+                // (a call with an argument type it can't read: one the shell doesn't answer)
             } catch (Throwable t) {
                 System.err.println("statusbar " + m.getName() + ": " + t);
             }
@@ -161,8 +185,197 @@ public final class EnzStatusBarRoot {
                     }
                     break;
                 }
+                case "showAuthenticationDialog": {
+                    // (PromptInfo, receiver, sensor ids, credential allowed, confirmation
+                    // required, user, operation, package, request)
+                    Object info = a[0];
+                    int[] sensors = (int[]) a[2];
+                    boolean pin = (Boolean) a[3];
+                    boolean confirm = (Boolean) a[4];
+                    synchronized (this) {
+                        promptReceiver = a[1];
+                        promptUser = (Integer) a[5];
+                        promptOperation = (Long) a[6];
+                        promptRequest = (Long) a[8];
+                        promptConfirm = confirm;
+                        promptSensor = sensors != null && sensors.length > 0 ? sensors[0] : -1;
+                        promptDone = false;
+                    }
+                    pinRequested = false;
+                    org.json.JSONObject j = new org.json.JSONObject();
+                    j.put("title", str(info, "getTitle"));
+                    j.put("subtitle", str(info, "getSubtitle"));
+                    j.put("description", str(info, "getDescription"));
+                    j.put("negative", str(info, "getNegativeButtonText"));
+                    j.put("package", a[7]);
+                    String b64 = Base64.encodeToString(j.toString().getBytes(StandardCharsets.UTF_8), Base64.NO_WRAP);
+                    emit("auth " + promptRequest + " " + (promptSensor >= 0 ? 1 : 0) + " " + (pin ? 1 : 0) + " "
+                            + (confirm ? 1 : 0) + " " + promptSensor + " " + b64);
+                    // the prompt is up: Android starts the sensor now
+                    invoke(a[1], "onDialogAnimatedIn", new Class<?>[] {boolean.class}, true);
+                    break;
+                }
+                case "onBiometricAuthenticated": {
+                    emit("authok");
+                    if (!promptConfirm) {
+                        // (the tick for a moment, then away, as Android's own prompt)
+                        new Thread(() -> {
+                            sleep(450);
+                            dismiss(4, null);
+                        }).start();
+                    }
+                    break;
+                }
+                case "onBiometricHelp": {
+                    String msg = a[1] == null ? "" : (String) a[1];
+                    emit("authhelp " + Base64.encodeToString(msg.getBytes(StandardCharsets.UTF_8), Base64.NO_WRAP));
+                    break;
+                }
+                case "onBiometricError": {
+                    int error = (Integer) a[1];
+                    emit("autherror " + error);
+                    // canceled for the PIN (the shell asked for it): the prompt stays, now for the PIN
+                    if (error == 5 && Boolean.TRUE.equals(pinRequested)) break;
+                    new Thread(() -> {
+                        sleep(1400);
+                        dismiss(5, null);
+                    }).start();
+                    break;
+                }
+                case "hideAuthenticationDialog": {
+                    synchronized (this) {
+                        promptReceiver = null;
+                        promptDone = true;
+                    }
+                    emit("authend");
+                    break;
+                }
                 default:
                     break;
+            }
+        }
+
+        private volatile Boolean pinRequested = false;
+
+        /** The prompt goes, with the reason Android expects (BiometricPrompt.DISMISSED_REASON_*) */
+        private void dismiss(int reason, byte[] attestation) {
+            Object r;
+            synchronized (this) {
+                if (promptDone || promptReceiver == null) return;
+                promptDone = true;
+                r = promptReceiver;
+            }
+            invoke(r, "onDialogDismissed", new Class<?>[] {int.class, byte[].class}, reason, attestation);
+            emit("authend");
+        }
+
+        /** The shell's answer to the prompt (stdin) */
+        void answer(String line) throws Exception {
+            String[] f = line.split(" ");
+            // (the kind of answer only: never a PIN's digits)
+            if (!f[0].equals("touch")) System.err.println("statusbar: answer " + f[0] + (promptReceiver == null ? " (no prompt)" : ""));
+            Object r;
+            synchronized (this) {
+                r = promptReceiver;
+            }
+            if (r == null) return;
+            switch (f[0]) {
+                case "cancel": dismiss(3, null); break;
+                case "negative": dismiss(2, null); break;
+                case "confirm": dismiss(1, null); break;
+                case "usepin":
+                    pinRequested = true;
+                    invoke(r, "onDeviceCredentialPressed", new Class<?>[0]);
+                    break;
+                case "pin": if (f.length == 2) checkPin(f[1]); break;
+                case "touch": if (f.length == 5) touch(f[1].equals("down"), Float.parseFloat(f[2]), Float.parseFloat(f[3]), Float.parseFloat(f[4])); break;
+                default: break;
+            }
+        }
+
+        /** The PIN instead of a finger: Android's lock settings check it (gatekeeper, its own
+         * throttling); a match gives the proof the app's keys ask for, tied to its challenge */
+        private void checkPin(String digits) throws Exception {
+            Object ls = Class.forName("com.android.internal.widget.ILockSettings$Stub").getMethod("asInterface", IBinder.class)
+                    .invoke(null, (IBinder) Class.forName("android.os.ServiceManager").getMethod("getService", String.class).invoke(null, "lock_settings"));
+            Class<?> credClass = Class.forName("com.android.internal.widget.LockscreenCredential");
+            Object cred = credClass.getMethod("createPin", CharSequence.class).invoke(null, digits);
+            try {
+                // VERIFY_FLAG_REQUEST_GK_PW_HANDLE: a handle to turn into the challenge's proof
+                Object resp = ls.getClass().getMethod("verifyCredential", credClass, int.class, int.class).invoke(ls, cred, promptUser, 1);
+                Class<?> rc = resp.getClass();
+                System.err.println("statusbar: PIN checked, matched " + rc.getMethod("isMatched").invoke(resp));
+                if (!(Boolean) rc.getMethod("isMatched").invoke(resp)) {
+                    emit("authpin wrong " + rc.getMethod("getTimeout").invoke(resp));
+                    return;
+                }
+                long handle = (Long) rc.getMethod("getGatekeeperPasswordHandle").invoke(resp);
+                Object hatResp = ls.getClass().getMethod("verifyGatekeeperPasswordHandle", long.class, long.class, int.class)
+                        .invoke(ls, handle, promptOperation, promptUser);
+                byte[] hat = (byte[]) hatResp.getClass().getMethod("getGatekeeperHAT").invoke(hatResp);
+                try {
+                    ls.getClass().getMethod("removeGatekeeperPasswordHandle", long.class).invoke(ls, handle);
+                } catch (Throwable ignored) {
+                }
+                emit("authpin ok");
+                dismiss(7, hat);
+            } finally {
+                try {
+                    credClass.getMethod("zeroize").invoke(cred);
+                } catch (Throwable ignored) {
+                }
+            }
+        }
+
+        /** A finger on an under-display sensor's mark, told to Android for the prompt's request
+         * (as its status bar does: pointer down, then UI ready, then pointer up) */
+        private void touch(boolean down, float x, float y, float size) throws Exception {
+            if (promptSensor < 0) return;
+            Object fp = Class.forName("android.hardware.fingerprint.IFingerprintService$Stub").getMethod("asInterface", IBinder.class)
+                    .invoke(null, (IBinder) Class.forName("android.os.ServiceManager").getMethod("getService", String.class).invoke(null, "fingerprint"));
+            long now = android.os.SystemClock.uptimeMillis();
+            if (down) downAt = now;
+            Class<?> pcClass = Class.forName("android.hardware.biometrics.fingerprint.PointerContext");
+            Object pc = pcClass.getConstructor().newInstance();
+            pcClass.getField("pointerId").setInt(pc, 0);
+            pcClass.getField("x").setFloat(pc, x);
+            pcClass.getField("y").setFloat(pc, y);
+            pcClass.getField("minor").setFloat(pc, size);
+            pcClass.getField("major").setFloat(pc, size);
+            pcClass.getField("time").setLong(pc, now);
+            pcClass.getField("gestureStart").setLong(pc, downAt);
+            for (Method m : fp.getClass().getMethods()) {
+                if (down && m.getName().equals("onPointerDown") && m.getParameterTypes().length == 3) m.invoke(fp, promptRequest, promptSensor, pc);
+                if (!down && m.getName().equals("onPointerUp") && m.getParameterTypes().length == 3) m.invoke(fp, promptRequest, promptSensor, pc);
+            }
+            if (down) {
+                for (Method m : fp.getClass().getMethods()) {
+                    if (m.getName().equals("onUdfpsUiEvent") && m.getParameterTypes().length == 3) m.invoke(fp, 2, promptRequest, promptSensor);
+                }
+            }
+        }
+
+        private static String str(Object o, String getter) {
+            try {
+                Object v = o.getClass().getMethod(getter).invoke(o);
+                return v == null ? "" : v.toString();
+            } catch (Throwable t) {
+                return "";
+            }
+        }
+
+        private static void invoke(Object target, String method, Class<?>[] types, Object... args) {
+            try {
+                target.getClass().getMethod(method, types).invoke(target, args);
+            } catch (Throwable t) {
+                System.err.println("statusbar " + method + ": " + t);
+            }
+        }
+
+        private static void sleep(long ms) {
+            try {
+                Thread.sleep(ms);
+            } catch (InterruptedException ignored) {
             }
         }
 

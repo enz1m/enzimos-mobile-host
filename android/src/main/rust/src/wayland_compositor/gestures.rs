@@ -287,6 +287,10 @@ impl WaylandCompositor {
         if a.shade.value > 0.01 || a.drawer.value > 0.01 || a.switcher.value > 0.01 || self.state.has_grabbed_popups() {
             return None;
         }
+        // an app's BiometricPrompt covers it (the prompt takes every touch)
+        if self.state.space.elements().any(|w| crate::compositor::window_shell_role(w) == crate::compositor::ShellRole::Prompt) {
+            return None;
+        }
         (x >= rx && x < rx + rw && y >= ry && y < ry + rh).then(|| self.android_local(x, y))
     }
 

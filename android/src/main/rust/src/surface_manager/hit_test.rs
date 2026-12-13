@@ -147,6 +147,14 @@ impl SurfaceManager {
         if let Some(w) = Self::nested_window(state) {
             return Self::hit_test_window(state, &w, x, y);
         }
+        // 0. An app's BiometricPrompt takes every touch while it's up
+        for w in state.space.elements() {
+            if window_shell_role(w) == ShellRole::Prompt {
+                if let Some(hit) = Self::hit_test_window(state, w, x, y) {
+                    return Some(hit);
+                }
+            }
+        }
         // 1. wlr Overlay + phone-shell:osk / shade / drawer (only when open!)
         if let Some(hit) = Self::hit_test_layer(state, Layer::Overlay, x, y) {
             return Some(hit);

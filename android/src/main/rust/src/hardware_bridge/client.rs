@@ -641,7 +641,14 @@ pub(crate) fn handle_client(
                     BridgeCommand::FingerprintRemove { id } => super::fingerprint::remove(id),
                     BridgeCommand::FingerprintEnroll { pin } => super::fingerprint::enroll(&pin.0),
                     BridgeCommand::FingerprintTouch { down, x, y, size } => {
-                        super::fingerprint::touch(down, x, y, size);
+                        // (an app's prompt is up: the finger is for its request)
+                        if !super::statusbar::touch(down, x, y, size) {
+                            super::fingerprint::touch(down, x, y, size);
+                        }
+                        Ok(())
+                    }
+                    BridgeCommand::AndroidPromptAnswer { answer } => {
+                        super::statusbar::answer(&answer.0);
                         Ok(())
                     }
                     BridgeCommand::FingerprintEnrollCancel => {

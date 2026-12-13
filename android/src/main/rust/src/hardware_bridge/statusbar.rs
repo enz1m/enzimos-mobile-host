@@ -1,13 +1,42 @@
 //! Android's status bar, answered by the shell (`EnzStatusBarRoot`, root, through `app_process`):
 //! with SystemUI left out, Android hands its status bar what apps ask of it (toasts first). The
 //! helper registers as that status bar while the compositor runs; what it reports goes to the
-//! shell as bridge messages (`android_toast` / `android_toast_hide`). Not started again once it
-//! said SystemUI is there (SystemUI is the status bar then).
+//! shell as bridge messages (`android_toast` / `android_toast_hide`, `android_prompt` for apps'
+//! BiometricPrompt), and the shell's answers to a prompt go back to its stdin. Not started again
+//! once it said SystemUI is there (SystemUI is the status bar then).
 
-use std::io::{BufRead, BufReader};
+use std::io::{BufRead, BufReader, Write};
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::Mutex;
 use std::time::Duration;
 
 use super::{apk_path, broadcast, BRIDGE_CLIENTS};
+
+/// The helper's stdin (the prompt's answers)
+static STDIN: Mutex<Option<std::fs::File>> = Mutex::new(None);
+/// An app's prompt is up with a fingerprint sensor (a finger on the mark is for it)
+static PROMPT_FINGER: AtomicBool = AtomicBool::new(false);
+
+/// The shell's answer to the prompt on screen
+pub(crate) fn answer(a: &str) {
+    if a.contains('\n') {
+        return;
+    }
+    if let Ok(mut g) = STDIN.lock() {
+        if let Some(stdin) = g.as_mut() {
+            let _ = stdin.write_all(format!("{a}\n").as_bytes());
+        }
+    }
+}
+
+/// A finger on an under-display sensor's mark while an app's prompt is up: true when it went there
+pub(crate) fn touch(down: bool, x: f32, y: f32, size: f32) -> bool {
+    if !PROMPT_FINGER.load(Ordering::Relaxed) || !(x.is_finite() && y.is_finite() && size.is_finite()) {
+        return false;
+    }
+    answer(&format!("touch {} {x:.1} {y:.1} {size:.1}", if down { "down" } else { "up" }));
+    true
+}
 
 /// Keep the helper running (a thread of its own; restarted 10 s after it ends)
 pub(crate) fn spawn() {
@@ -22,12 +51,15 @@ pub(crate) fn spawn() {
             continue;
         };
         let Some(mut child) = crate::su::spawn_piped(&format!(
-            "CLASSPATH={apk} exec app_process /system/bin dev.enzim.mobile.EnzStatusBarRoot"
+            "CLASSPATH={apk} exec app_process /system/bin dev.enzim.mobile.EnzStatusBarRoot 2>>/data/local/tmp/enzui-statusbar.log"
         )) else {
             std::thread::sleep(Duration::from_secs(10));
             continue;
         };
         let mut systemui = false;
+        if let Ok(mut g) = STDIN.lock() {
+            *g = child.stdin.take();
+        }
         if let Some(out) = child.stdout.take() {
             for line in BufReader::new(out).lines().map_while(Result::ok) {
                 let mut f = line.splitn(5, ' ');
@@ -48,6 +80,50 @@ pub(crate) fn spawn() {
                         });
                         send(&msg);
                     }
+                    Some("auth") => {
+                        // auth <request> <biometric> <pin> <confirm> <sensor> <json, base64>
+                        let mut it = line.split(' ').skip(1);
+                        let (Some(req), Some(bio), Some(pin), Some(confirm), Some(_sensor), Some(b64)) =
+                            (it.next(), it.next(), it.next(), it.next(), it.next(), it.next())
+                        else {
+                            continue;
+                        };
+                        let info = decode_b64(b64)
+                            .and_then(|b| serde_json::from_slice::<serde_json::Value>(&b).ok())
+                            .unwrap_or_default();
+                        PROMPT_FINGER.store(bio == "1", Ordering::Relaxed);
+                        send(&serde_json::json!({
+                            "type": "android_prompt",
+                            "event": "show",
+                            "request": req.parse::<i64>().unwrap_or(0),
+                            "biometric": bio == "1",
+                            "pin": pin == "1",
+                            "confirm": confirm == "1",
+                            "title": info["title"],
+                            "subtitle": info["subtitle"],
+                            "description": info["description"],
+                            "negative": info["negative"],
+                            "package": info["package"],
+                        }));
+                    }
+                    Some("authok") => send(&serde_json::json!({ "type": "android_prompt", "event": "ok" })),
+                    Some("authhelp") => {
+                        let text = f.next().and_then(decode_b64).and_then(|b| String::from_utf8(b).ok()).unwrap_or_default();
+                        send(&serde_json::json!({ "type": "android_prompt", "event": "help", "text": text }));
+                    }
+                    Some("autherror") => {
+                        let code = f.next().and_then(|c| c.parse::<i64>().ok()).unwrap_or(-1);
+                        send(&serde_json::json!({ "type": "android_prompt", "event": "error", "code": code }));
+                    }
+                    Some("authpin") => {
+                        let ok = f.next() == Some("ok");
+                        let wait = f.nth(0).and_then(|w| w.parse::<i64>().ok()).unwrap_or(0);
+                        send(&serde_json::json!({ "type": "android_prompt", "event": "pin", "ok": ok, "wait_ms": wait }));
+                    }
+                    Some("authend") => {
+                        PROMPT_FINGER.store(false, Ordering::Relaxed);
+                        send(&serde_json::json!({ "type": "android_prompt", "event": "end" }));
+                    }
                     Some("toasthide") => {
                         if let Some(id) = f.next().and_then(|i| i.parse::<u64>().ok()) {
                             send(&serde_json::json!({ "type": "android_toast_hide", "id": id }));
@@ -58,6 +134,10 @@ pub(crate) fn spawn() {
             }
         }
         child.wait();
+        if let Ok(mut g) = STDIN.lock() {
+            *g = None;
+        }
+        PROMPT_FINGER.store(false, Ordering::Relaxed);
         if systemui {
             log::info!("statusbar: SystemUI is there, it is the status bar");
             return;

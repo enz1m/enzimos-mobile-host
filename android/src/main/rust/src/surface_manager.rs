@@ -594,6 +594,12 @@ impl SurfaceManager {
                 Self::push_window_with_popups(state, w, &mut surfaces);
             }
         }
+        // 8b. An app's BiometricPrompt over all of it
+        for w in state.space.elements() {
+            if window_shell_role(w) == ShellRole::Prompt {
+                Self::push_window_with_popups(state, w, &mut surfaces);
+            }
+        }
 
         // 9. The Back swipe's bubble, at the finger, over everything
         if let Some(b) = state.back_ind {

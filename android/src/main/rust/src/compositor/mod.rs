@@ -129,6 +129,9 @@ pub enum ShellRole {
     /// An Android app's toast, bottom centre: drawn above everything, never hit-tested (touches
     /// go through it, as Android's do)
     Toast,
+    /// An Android app's BiometricPrompt (the shell draws it): the whole screen, over everything,
+    /// taking every touch while it's up
+    Prompt,
     /// The Back swipe's bubble (left / right edge): never drawn or hit-tested as a window, only
     /// by the Back swipe at the finger (`BackIndicator`)
     BackLeft,
@@ -197,6 +200,7 @@ fn window_title_role(wl_surface: &WlSurface) -> ShellRole {
                     ("phone-shell:preview", _) | (_, "phone-shell:preview") => ShellRole::Preview,
                     ("phone-shell:banner", _) | (_, "phone-shell:banner") => ShellRole::Banner,
                     ("phone-shell:toast", _) | (_, "phone-shell:toast") => ShellRole::Toast,
+                    ("phone-shell:prompt", _) | (_, "phone-shell:prompt") => ShellRole::Prompt,
                     ("phone-shell:switcher", _) | (_, "phone-shell:switcher") => ShellRole::Switcher,
                     ("phone-shell:back-l", _) | (_, "phone-shell:back-l") => ShellRole::BackLeft,
                     ("phone-shell:back-r", _) | (_, "phone-shell:back-r") => ShellRole::BackRight,
@@ -622,6 +626,7 @@ impl AppState {
             || (on(ShellRole::HudWide) && inside(self.geometry_for_role(ShellRole::HudWide)))
             || (on(ShellRole::Preview) && inside(self.geometry_for_role(ShellRole::Preview)))
             || (on(ShellRole::Banner) && inside(self.geometry_for_role(ShellRole::Banner)))
+            || on(ShellRole::Prompt)
     }
 
     /// The keyboard window has drawn something (its slide waits for that: started at map,
@@ -673,6 +678,7 @@ impl AppState {
                 (SHELL_PREVIEW_MARGIN, h - SHELL_NAV_BAR_H - SHELL_PREVIEW_MARGIN - SHELL_PREVIEW_H),
                 (SHELL_PREVIEW_W, SHELL_PREVIEW_H),
             ),
+            ShellRole::Prompt => ((0, 0), (w, h)),
             ShellRole::Toast => (
                 ((w - SHELL_TOAST_W.min(w)) / 2, h - SHELL_NAV_BAR_H - SHELL_TOAST_BOTTOM - SHELL_TOAST_H),
                 (SHELL_TOAST_W.min(w), SHELL_TOAST_H),
