@@ -106,6 +106,11 @@ pub fn on_commit(state: &AppState, surface: &WlSurface) {
         unsafe { std::ptr::copy_nonoverlapping(ptr.add(off + start), data.as_mut_ptr(), bytes) };
         Some((shape, rows, data))
     });
+    // (apps drawing into buffers the compositor lends them: linear dma-bufs, read the same way)
+    let frame = match frame {
+        Ok(f) => Ok(f),
+        Err(_) => lent_frame(&buffer, sent.map(|(_, s)| s), &damage).ok_or(()),
+    };
     if let Ok(Some((shape, rows, data))) = frame {
         let (w, h, stride, format) = shape;
         if let Ok(mut g) = SENT.lock() {
@@ -113,6 +118,74 @@ pub fn on_commit(state: &AppState, surface: &WlSurface) {
         }
         forward::send(Cmd::Frame { id, w, h, stride, format, rows, data });
     }
+}
+
+/// A frame of a buffer the compositor lent the app (`android_buffers`): a linear dma-buf the app's
+/// GPU drew into, read through a mapping of it. Only the changed rows of a frame shaped as the last
+/// one, as for shared memory. Returns ((width, height, stride, wl_shm format), rows, pixels).
+#[allow(clippy::type_complexity)]
+fn lent_frame(
+    buffer: &smithay::reexports::wayland_server::protocol::wl_buffer::WlBuffer,
+    last: Option<(i32, i32, i32, u32)>,
+    damage: &[smithay::utils::Rectangle<i32, smithay::utils::Buffer>],
+) -> Option<Option<((i32, i32, i32, u32), Option<(i32, i32)>, Vec<u8>)>> {
+    use smithay::backend::allocator::Buffer;
+    use std::os::fd::AsRawFd;
+    let dmabuf = smithay::wayland::dmabuf::get_dmabuf(buffer).ok()?;
+    if !smithay::backend::renderer::gles::android_buffers::is_lent(dmabuf) || dmabuf.num_planes() != 1 {
+        return None;
+    }
+    let (w, h) = (dmabuf.width() as i32, dmabuf.height() as i32);
+    let stride = dmabuf.strides().next()? as i32;
+    let offset = dmabuf.offsets().next()? as usize;
+    // wl_shm's codes: ARGB / XRGB 8888 are 0 and 1, every other format its DRM fourcc
+    use smithay::backend::allocator::Fourcc;
+    let format = match dmabuf.format().code {
+        Fourcc::Argb8888 => 0,
+        Fourcc::Xrgb8888 => 1,
+        f => f as u32,
+    };
+    let shape = (w, h, stride, format);
+    let size = stride as usize * h as usize;
+    // the app's GPU may still be drawing this commit: wait for its fence (a frame read early came
+    // out partly blank, and later frames carry only the changed rows)
+    if let Some(fence) = smithay::backend::renderer::gles::android_buffers::pending_fence(dmabuf) {
+        let mut pfd = libc::pollfd { fd: fence.as_raw_fd(), events: libc::POLLIN, revents: 0 };
+        // SAFETY: one pollfd for our own descriptor
+        unsafe { libc::poll(&mut pfd, 1, 200) };
+    }
+    let fd = dmabuf.handles().next()?.as_raw_fd();
+    let len = offset + size;
+    // SAFETY: a read-only shared mapping of the dma-buf, unmapped below
+    let ptr = unsafe { libc::mmap(std::ptr::null_mut(), len, libc::PROT_READ, libc::MAP_SHARED, fd, 0) };
+    if ptr == libc::MAP_FAILED {
+        return Some(None);
+    }
+    // DMA_BUF_IOCTL_SYNC around the read (the CPU sees what the GPU wrote)
+    const DMA_BUF_IOCTL_SYNC: libc::c_ulong = 0x4008_6200;
+    const SYNC_READ: u64 = 1;
+    const SYNC_END: u64 = 4;
+    let sync = |flags: u64| {
+        // SAFETY: the ioctl takes a struct of one u64
+        unsafe { libc::ioctl(fd, DMA_BUF_IOCTL_SYNC as _, &flags as *const u64) };
+    };
+    sync(SYNC_READ);
+    let rows = (last == Some(shape) && !damage.is_empty()).then(|| {
+        let y0 = damage.iter().map(|r| r.loc.y).min().unwrap_or(0).clamp(0, h);
+        let y1 = damage.iter().map(|r| r.loc.y + r.size.h).max().unwrap_or(h).clamp(y0, h);
+        (y0, (y1 - y0).max(1).min(h - y0))
+    });
+    let (start, bytes) = match rows {
+        Some((y0, n)) => (y0 as usize * stride as usize, n as usize * stride as usize),
+        None => (0, size),
+    };
+    let mut data = vec![0u8; bytes];
+    // SAFETY: `bytes` bytes inside the mapping (start + bytes <= size)
+    unsafe { std::ptr::copy_nonoverlapping((ptr as *const u8).add(offset + start), data.as_mut_ptr(), bytes) };
+    sync(SYNC_READ | SYNC_END);
+    // SAFETY: the mapping made above
+    unsafe { libc::munmap(ptr, len) };
+    Some(Some((shape, rows, data)))
 }
 
 /// The last frame sent of each forwarded window: its commit and (width, height, stride, format)
@@ -140,6 +213,16 @@ impl WaylandCompositor {
     pub fn forward_tick(&mut self, desktop: bool) {
         let nested = crate::surface_manager::SurfaceManager::nested_window(&self.state).is_some();
         let want = desktop && nested;
+        {
+            static LAST: std::sync::Mutex<Option<(bool, bool, bool)>> = std::sync::Mutex::new(None);
+            let now = (desktop, self.state.desktop_active, nested);
+            if let Ok(mut g) = LAST.lock() {
+                if *g != Some(now) {
+                    log::info!("Forward: desktop {} (active {}), nested window {}", now.0, now.1, now.2);
+                    *g = Some(now);
+                }
+            }
+        }
         if !want {
             if forward::active() || !self.state.forwarded.is_empty() {
                 self.forward_end();
