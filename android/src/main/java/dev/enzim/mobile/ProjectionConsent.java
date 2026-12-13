@@ -18,11 +18,15 @@ public final class ProjectionConsent extends Activity {
     private static final String EXTRA = "android.media.projection.extra.EXTRA_MEDIA_PROJECTION";
     private BroadcastReceiver receiver;
 
+    private boolean locked() {
+        return getSystemService(android.app.KeyguardManager.class).isKeyguardLocked();
+    }
+
     @Override protected void onCreate(Bundle state) {
         super.onCreate(state);
         setResult(RESULT_CANCELED);
         String pkg = getCallingPackage();
-        if (pkg == null || !pkg.matches("[a-zA-Z0-9_.]+")) { finish(); return; }
+        if (locked() || pkg == null || !pkg.matches("[a-zA-Z0-9_.]+")) { finish(); return; }
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_SECURE);
         AlertDialog dialog = new AlertDialog.Builder(this)
                 .setTitle("Share your entire screen?")
@@ -40,7 +44,7 @@ public final class ProjectionConsent extends Activity {
 
     private void grant(String pkg) {
         String apk = getPackageCodePath();
-        if (!apk.matches("[a-zA-Z0-9_./=~+-]+") || !pkg.equals(getCallingPackage())) { finish(); return; }
+        if (locked() || !apk.matches("[a-zA-Z0-9_./=~+-]+") || !pkg.equals(getCallingPackage())) { finish(); return; }
         int uid;
         try { uid = getPackageManager().getApplicationInfo(pkg, 0).uid; }
         catch (Exception e) { finish(); return; }
@@ -49,7 +53,7 @@ public final class ProjectionConsent extends Activity {
             @Override public void onReceive(Context context, Intent data) {
                 Bundle extras = data.getExtras();
                 IBinder token = extras == null ? null : extras.getBinder(EXTRA);
-                if (token != null && !isFinishing()) {
+                if (token != null && !isFinishing() && !locked()) {
                     Bundle result = new Bundle();
                     result.putBinder(EXTRA, token);
                     ProjectionConsent.this.setResult(RESULT_OK, new Intent().putExtras(result));
