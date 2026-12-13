@@ -5,5 +5,5 @@
     <string name="config_usbPermissionActivity" translatable="false">dev.enzim.mobile/.UsbConsent</string>
     <string name="config_usbConfirmActivity" translatable="false">dev.enzim.mobile/.UsbConsent</string>
     <string name="config_usbResolverActivity" translatable="false">dev.enzim.mobile/.UsbConsent</string>
-    <string name="config_keyguardComponent" translatable="false">dev.enzim.mobile/.ShellKeyguard</string>
+    <string name="config_keyguardComponent" translatable="false">dev.enzim.mobile.keyguard/dev.enzim.mobile.ShellKeyguard</string>
 </resources>

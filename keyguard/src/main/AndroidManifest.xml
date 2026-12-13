@@ -1,0 +1,7 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <!-- WindowManager binds once at boot. Keep that connection outside the replaceable host. -->
+    <application android:allowBackup="false" android:label="enzimOS Keyguard">
+        <service android:name="dev.enzim.mobile.ShellKeyguard" android:exported="false" android:directBootAware="true" />
+        <receiver android:name="dev.enzim.mobile.ShellKeyguard$Attach" android:exported="false" android:directBootAware="true" />
+    </application>
+</manifest>

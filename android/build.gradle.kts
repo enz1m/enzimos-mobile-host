@@ -70,7 +70,7 @@ android {
         getByName("main") {
             jniLibs.srcDir("src/main/rust/target/jniLibs")
             // Explicitly include Java sources for our helper classes
-            java.srcDirs("src/main/java")
+            java.srcDirs("src/main/java", "../keyguard/src/main/java")
         }
     }
 }

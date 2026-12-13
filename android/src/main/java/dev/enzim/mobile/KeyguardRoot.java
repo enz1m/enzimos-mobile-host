@@ -25,7 +25,9 @@ final class KeyguardRoot extends Binder {
         Context context = (Context) thread.getMethod("getSystemContext").invoke(thread.getMethod("systemMain").invoke(null));
         Class<?> stub = Class.forName(IFACE + "$Stub");
         for (Method method : Class.forName(IFACE).getDeclaredMethods()) {
-            Field f = stub.getDeclaredField("TRANSACTION_" + method.getName());
+            Field f;
+            try { f = stub.getDeclaredField("TRANSACTION_" + method.getName()); }
+            catch (NoSuchFieldException ignored) { continue; }
             f.setAccessible(true);
             calls.put(f.getInt(null), method);
         }
@@ -37,7 +39,16 @@ final class KeyguardRoot extends Binder {
                 case "restoreKeyguardState": extras.putInt("restore", call.getKey()); break;
             }
         }
-        context.sendBroadcast(new Intent().setClassName("dev.enzim.mobile", ShellKeyguard.Attach.class.getName())
+        // Use the active overlay, including during a live upgrade from the in-host relay.
+        android.content.res.Resources res = android.content.res.Resources.getSystem();
+        int id = res.getIdentifier("config_keyguardComponent", "string", "android");
+        if (id == 0) return;
+        android.content.ComponentName service = android.content.ComponentName.unflattenFromString(res.getString(id));
+        if (service == null || !ShellKeyguard.class.getName().equals(service.getClassName())) return;
+        String pkg = service.getPackageName();
+        if (context.getPackageManager().checkSignatures("dev.enzim.mobile", pkg)
+                != android.content.pm.PackageManager.SIGNATURE_MATCH) return;
+        context.sendBroadcast(new Intent().setClassName(pkg, ShellKeyguard.Attach.class.getName())
                 .addFlags(Intent.FLAG_RECEIVER_FOREGROUND).putExtras(extras));
     }
 
@@ -76,7 +87,8 @@ final class KeyguardRoot extends Binder {
         if (monitor == null) return;
         Class<?> c = monitor.getClass();
         c.getMethod("onShowingStateChanged", boolean.class, int.class).invoke(monitor, locked, 0);
-        c.getMethod("onInputRestrictedStateChanged", boolean.class).invoke(monitor, locked);
+        try { c.getMethod("onInputRestrictedStateChanged", boolean.class).invoke(monitor, locked); }
+        catch (NoSuchMethodException ignored) { /* Optional on newer keyguards. */ }
         Object window = SystemConsent.service("window", "android.view.IWindowManager");
         // The callback above is one-way. Let WindowManager consume it before TrustManager queries it.
         for (int n = 0; n < 20; n++) {

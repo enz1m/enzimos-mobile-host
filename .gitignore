@@ -13,3 +13,6 @@ local.properties
 /magisk_module/system/product/media/bootanimation.zip
 /framework-overlay/build/
 /magisk_module/system/etc/EnzFramework.apk
+
+/keyguard/build/
+/magisk_module/system/app/EnzKeyguard/EnzKeyguard.apk
