@@ -52,6 +52,7 @@ public final class EnzStatusBarRoot {
             return;
         }
         Bar bar = new Bar();
+        SimUnlock sim = new SimUnlock(EnzStatusBarRoot::emit);
         Object service = Class.forName("com.android.internal.statusbar.IStatusBarService$Stub")
                 .getMethod("asInterface", IBinder.class)
                 .invoke(null, (IBinder) Class.forName("android.os.ServiceManager").getMethod("getService", String.class).invoke(null, "statusbar"));
@@ -67,12 +68,14 @@ public final class EnzStatusBarRoot {
         }
         register.invoke(service, barClass.cast(asBar));
         emit("ready");
+        sim.watch();
         // stdin closing (the compositor stopped or went) ends us; Android then has no status bar again
         try (BufferedReader in = new BufferedReader(new InputStreamReader(System.in))) {
             String line;
             while ((line = in.readLine()) != null) {
                 try {
-                    bar.answer(line.trim());
+                    if (line.equals("sim") || line.startsWith("sim ")) sim.answer(line.split(" "));
+                    else bar.answer(line.trim());
                 } catch (Throwable t) {
                     System.err.println("statusbar answer: " + t);
                 }

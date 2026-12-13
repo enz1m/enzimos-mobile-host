@@ -80,6 +80,16 @@ pub(crate) fn spawn() {
                         });
                         send(&msg);
                     }
+                    Some("sim") => {
+                        let fields: Vec<_> = line.split_whitespace().skip(1).filter_map(|s| s.parse::<i32>().ok()).collect();
+                        if let [slot, sub, mode, attempts] = fields.as_slice() {
+                            send(&serde_json::json!({"type":"android_prompt", "event":"sim",
+                                "slot":slot, "sub":sub, "mode":mode, "attempts":attempts}));
+                        }
+                    }
+                    Some(event @ ("simend" | "simerror")) => {
+                        send(&serde_json::json!({"type":"android_prompt", "event":event}));
+                    }
                     Some("auth") => {
                         // auth <request> <biometric> <pin> <confirm> <sensor> <json, base64>
                         let mut it = line.split(' ').skip(1);
