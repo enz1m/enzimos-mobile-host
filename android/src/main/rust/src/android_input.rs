@@ -75,6 +75,8 @@ impl Default for ActiveGesture {
 }
 
 pub(super) struct EdgeGestureTracker {
+    volume_held: u8,
+    volume_pending: bool,
     pub(super) pointer: Option<(i32, f64, f64)>,
     pub(super) last_y: f64,
     pub(super) last_time: std::time::Instant,
@@ -103,6 +105,8 @@ pub(super) struct EdgeGestureTracker {
 impl Default for EdgeGestureTracker {
     fn default() -> Self {
         Self {
+            volume_held: 0,
+            volume_pending: false,
             pointer: None,
             last_y: 0.0,
             last_time: std::time::Instant::now(),
@@ -770,9 +774,31 @@ pub(super) const BACK_START: f64 = 14.0;
             InputEvent::KeyEvent(key)
                 if matches!(key.key_code(), Keycode::VolumeUp | Keycode::VolumeDown) =>
             {
-                if key.action() == KeyAction::Down {
-                    let delta = if key.key_code() == Keycode::VolumeUp { 7 } else { -7 };
-                    hardware_bridge::volume_key(delta);
+                // Wait for release or auto-repeat before stepping. Undoing a step after
+                // the second press changes volume at the limits and can silence a call.
+                let up = key.key_code() == Keycode::VolumeUp;
+                let bit = if up { 1 } else { 2 };
+                let delta = if up { 7 } else { -7 };
+                match key.action() {
+                    KeyAction::Down if key.repeat_count() == 0 => {
+                        gestures.volume_held |= bit;
+                        gestures.volume_pending = gestures.volume_held != 3;
+                        if gestures.volume_held == 3 {
+                            hardware_bridge::request_screenshot();
+                        }
+                    }
+                    KeyAction::Down if gestures.volume_held == bit => {
+                        gestures.volume_pending = false;
+                        hardware_bridge::volume_key(delta);
+                    }
+                    KeyAction::Up => {
+                        if gestures.volume_pending && gestures.volume_held == bit {
+                            hardware_bridge::volume_key(delta);
+                        }
+                        gestures.volume_pending = false;
+                        gestures.volume_held &= !bit;
+                    }
+                    _ => {}
                 }
                 InputStatus::Handled
             }
