@@ -5,6 +5,8 @@ import android.media.AudioAttributes;
 import android.media.AudioFormat;
 import android.media.AudioTrack;
 import android.system.Os;
+import android.system.OsConstants;
+import android.system.StructPollfd;
 import android.util.Log;
 
 import java.io.File;
@@ -24,7 +26,6 @@ public final class AudioBridge {
     /** F_SETPIPE_SZ: keep the FIFO small, so audio lags video as little as possible */
     private static final int F_SETPIPE_SZ = 1031;
     private static volatile boolean started;
-    private static volatile long lastDataMs;
 
     private AudioBridge() {}
 
@@ -67,33 +68,27 @@ public final class AudioBridge {
             return;
         }
         final AudioTrack track = buildTrack();
-        // PulseAudio keeps the FIFO open while idle, so a read just blocks: pause the
-        // track after a short silence so the audio path can sleep
-        Thread watchdog = new Thread(() -> {
-            while (true) {
-                try { Thread.sleep(500); } catch (InterruptedException ignored) {}
-                if (track.getPlayState() == AudioTrack.PLAYSTATE_PLAYING
-                        && System.currentTimeMillis() - lastDataMs > 1500) {
-                    track.pause();
-                    track.flush();
-                }
-            }
-        }, "enz-audio-idle");
-        watchdog.setDaemon(true);
-        watchdog.start();
-
         byte[] buf = new byte[RATE * 4 / 50]; // 20 ms
         while (true) {
             try (FileInputStream in = new FileInputStream(fifo)) { // blocks until a writer opens it
                 try { Os.fcntlInt(in.getFD(), F_SETPIPE_SZ, 16384); } catch (Exception ignored) {}
                 Log.i(TAG, "audio stream connected");
+                // PulseAudio leaves the FIFO open in silence. Arm a single idle
+                // deadline after data, then block in read until playback resumes.
+                StructPollfd pipe = new StructPollfd();
+                pipe.fd = in.getFD();
+                pipe.events = (short) OsConstants.POLLIN;
+                StructPollfd[] fds = {pipe};
                 int n;
                 while ((n = in.read(buf)) > 0) {
-                    lastDataMs = System.currentTimeMillis();
                     if (track.getPlayState() != AudioTrack.PLAYSTATE_PLAYING) {
                         track.play();
                     }
                     track.write(buf, 0, n);
+                    if (Os.poll(fds, 1500) == 0) {
+                        track.pause();
+                        track.flush();
+                    }
                 }
             } catch (Exception e) {
                 Log.w(TAG, "audio stream: " + e.getMessage());
