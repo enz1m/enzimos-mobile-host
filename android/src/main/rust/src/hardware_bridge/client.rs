@@ -225,7 +225,6 @@ pub(crate) fn handle_client(
                 }
             }
             Ok(cmd) => {
-                log::debug!("Hardware bridge command: {:?}", cmd);
                 let result = match cmd {
                     BridgeCommand::SetWifi { enabled } => wifi::set_enabled(enabled),
                     BridgeCommand::SetBluetooth { enabled } => bluetooth::set_enabled(enabled),

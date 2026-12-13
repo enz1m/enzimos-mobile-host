@@ -81,7 +81,7 @@ public final class EnzStatusBarRoot {
                     else if (line.startsWith("keyguard ")) keyguard.show(!line.equals("keyguard unlocked"));
                     else bar.answer(line.trim());
                 } catch (Throwable t) {
-                    System.err.println("statusbar answer: " + t);
+                    System.err.println("statusbar answer: " + t.getClass().getSimpleName());
                 }
             }
         } catch (Throwable ignored) {
@@ -304,8 +304,6 @@ public final class EnzStatusBarRoot {
                 }
                 return;
             }
-            // (the kind of answer only: never a PIN's digits)
-            if (!f[0].equals("touch")) System.err.println("statusbar: answer " + f[0] + (promptReceiver == null ? " (no prompt)" : ""));
             Object r;
             synchronized (this) {
                 r = promptReceiver;
@@ -336,7 +334,6 @@ public final class EnzStatusBarRoot {
                 // VERIFY_FLAG_REQUEST_GK_PW_HANDLE: a handle to turn into the challenge's proof
                 Object resp = ls.getClass().getMethod("verifyCredential", credClass, int.class, int.class).invoke(ls, cred, promptUser, 1);
                 Class<?> rc = resp.getClass();
-                System.err.println("statusbar: PIN checked, matched " + rc.getMethod("isMatched").invoke(resp));
                 if (!(Boolean) rc.getMethod("isMatched").invoke(resp)) {
                     emit("authpin wrong " + rc.getMethod("getTimeout").invoke(resp));
                     return;
