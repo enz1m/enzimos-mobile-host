@@ -64,7 +64,9 @@ public final class EnzStatusBarRoot {
             throw new NoSuchMethodException("registerStatusBar");
         }
         bar.service = service;
-        register.invoke(service, barClass.cast(asBar));
+        if (register.invoke(service, barClass.cast(asBar)) == null) {
+            throw new IllegalStateException("No status bar registration result");
+        }
         KeyguardRoot keyguard = new KeyguardRoot();
         try { keyguard.attach(); } catch (Throwable t) { System.err.println("keyguard attach: " + t); }
         emit("ready");
@@ -115,7 +117,7 @@ public final class EnzStatusBarRoot {
         private boolean promptConfirm, promptDone;
         private long downAt;
 
-        Bar() {
+        Bar() throws NoSuchMethodException {
             attachInterface(null, DESCRIPTOR);
             try {
                 Class<?> stub = Class.forName(DESCRIPTOR + "$Stub");
@@ -136,6 +138,19 @@ public final class EnzStatusBarRoot {
             } catch (Throwable t) {
                 System.err.println("statusbar: " + t);
             }
+            for (String required : new String[] {"showToast", "hideToast", "showAuthenticationDialog",
+                    "hideAuthenticationDialog", "onBiometricAuthenticated", "onBiometricHelp",
+                    "onBiometricError", "showShutdownUi"}) {
+                if (!hasCall(required)) throw new NoSuchMethodException(required);
+            }
+            if (!hasCall("showGlobalActionsMenu") && !hasCall("showOrHideGlobalActionsMenu")) {
+                throw new NoSuchMethodException("global actions");
+            }
+        }
+
+        private boolean hasCall(String name) {
+            for (Method m : byCode.values()) if (m.getName().equals(name)) return true;
+            return false;
         }
 
         @Override

@@ -28,6 +28,35 @@ while [ "$(getprop sys.boot_completed)" != "1" ]; do
 done
 sleep 2
 
+# Returning after a masked boot, SystemUI can get a new UID without its default
+# runtime grants. Its keyguard then crashes during Bluetooth and contacts setup.
+# Restrict repair to the stock APK and leave user and policy decisions intact.
+# Wait for boot completion so the runtime permission state is visible. A
+# module upgrade can also replace the directory containing the old mask.
+if [ -e "$MODDIR/.restore-systemui" ] || [ -e /data/adb/enzui-systemui-pending ]; then
+    echo "SystemUI recovery: checking returning package"
+    case "$(pm path --user 0 com.android.systemui | head -n 1)" in
+        package:/system/priv-app/SystemUI/SystemUI.apk|package:/system_ext/priv-app/SystemUI/SystemUI.apk|package:/product/priv-app/SystemUI/SystemUI.apk)
+            grants=$(dumpsys package com.android.systemui | sed -n '/^    User 0:/,/^    User [1-9]/p')
+            if [ -z "$grants" ]; then
+                echo "SystemUI recovery: package permission state unavailable"
+            fi
+            for perm in BLUETOOTH_CONNECT READ_CONTACTS; do
+                line=$(printf '%s\n' "$grants" | grep -F "android.permission.$perm: granted=false, flags=[")
+                case "$line" in
+                    ""|*USER_SET*|*USER_FIXED*|*POLICY_FIXED*|*SYSTEM_FIXED*) continue ;;
+                esac
+                if pm grant --user 0 com.android.systemui "android.permission.$perm"; then
+                    echo "SystemUI recovery: restored $perm"
+                else
+                    echo "SystemUI recovery: could not restore $perm"
+                fi
+            done
+            rm -f "$MODDIR/.restore-systemui"
+            ;;
+    esac
+fi
+
 # 0. Ensure SELinux rules are active (works even when module was installed manually without preinit mirror)
 if [ -f "$MODDIR/sepolicy.rule" ]; then
     SEPOL_BIN=$(command -v magiskpolicy || command -v supolicy || echo /data/adb/magisk/magiskpolicy)

@@ -66,7 +66,14 @@ final class KeyguardRoot extends Binder {
                         if (args[n] == null) continue;
                         switch (method.getParameterTypes()[n].getSimpleName()) {
                             case "IKeyguardStateCallback":
-                                synchronized (this) { monitor = args[n]; show(showing); }
+                                synchronized (this) {
+                                    monitor = args[n];
+                                    show(showing);
+                                    // Only reached after registerStatusBar and a real WindowManager
+                                    // callback through the independent relay, including trust sync.
+                                    java.io.File pending = new java.io.File("/data/adb/enzui-systemui-pending");
+                                    if (pending.delete()) System.err.println("status bar and keyguard registered");
+                                }
                                 break;
                             case "IKeyguardDrawnCallback":
                                 args[n].getClass().getMethod("onDrawn").invoke(args[n]);

@@ -12,21 +12,41 @@ overlay="$MODDIR/system/product/overlay/EnzFramework.apk"
 rm -f "$overlay"
 LOG=/data/local/tmp/enzui-boot.log
 for d in system/priv-app/SystemUI system/system_ext/priv-app/SystemUI system/product/priv-app/SystemUI; do
-    rm -rf "$MODDIR/$d"
+    # PackageManager may assign a fresh UID when the package returns, even
+    # after a manual override or an OS update from an older module.
+    [ ! -e "$MODDIR/$d/.replace" ] || touch "$MODDIR/.restore-systemui"
+    rm -rf "${MODDIR:?}/$d"
 done
-if [ -e /data/adb/enzui-systemui-on ]; then
-    echo "$(date '+%T') post-fs-data: SystemUI kept (/data/adb/enzui-systemui-on)" >> $LOG
+keep_systemui() {
+    echo "$(date '+%T') post-fs-data: SystemUI kept ($1)" >> "$LOG"
     exit 0
-fi
+}
+
+# Arm before masking. Even an interrupted boot or a helper that never starts leaves
+# recovery armed. Only the registered bar's keyguard callback clears this file.
+pending=/data/adb/enzui-systemui-pending
+[ ! -e "$pending" ] || keep_systemui "fallback: previous status bar/keyguard registration unconfirmed"
+[ ! -e /data/adb/enzui-systemui-on ] || keep_systemui "manual override"
+sdk=$(getprop ro.build.version.sdk)
+[ "$sdk" = 37 ] || keep_systemui "unverified SDK $sdk"
+for apk in etc/EnzFramework.apk app/EnzKeyguard/EnzKeyguard.apk priv-app/CompositorApp/CompositorApp.apk; do
+    [ -s "$MODDIR/system/$apk" ] || keep_systemui "missing $apk"
+done
 for real in /system/priv-app/SystemUI /system_ext/priv-app/SystemUI /product/priv-app/SystemUI; do
     [ -f "$real/SystemUI.apk" ] || continue
     case $real in
         /system/*) d=$real ;;
         *) d=/system$real ;;
     esac
-    mkdir -p "$MODDIR$d" && touch "$MODDIR$d/.replace"
-    if [ -f "$MODDIR/system/etc/EnzFramework.apk" ]; then
-        mkdir -p "${overlay%/*}" && cp "$MODDIR/system/etc/EnzFramework.apk" "$overlay"
+    touch "$pending" || keep_systemui "cannot arm recovery"
+    if ! { mkdir -p "$MODDIR$d" "${overlay%/*}" &&
+           cp "$MODDIR/system/etc/EnzFramework.apk" "$overlay" &&
+           touch "$MODDIR$d/.replace"; }; then
+        rm -f "$overlay" "$MODDIR$d/.replace"
+        keep_systemui "failed to stage replacement"
     fi
-    echo "$(date '+%T') post-fs-data: SystemUI left out ($real)" >> $LOG
+    rm -f "$MODDIR/.restore-systemui"
+    echo "$(date '+%T') post-fs-data: SystemUI left out ($real), recovery armed" >> "$LOG"
+    exit 0
 done
+keep_systemui "no supported SystemUI path"
