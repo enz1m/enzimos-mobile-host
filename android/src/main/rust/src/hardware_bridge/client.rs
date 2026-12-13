@@ -531,6 +531,10 @@ pub(crate) fn handle_client(
                         }
                         Ok(())
                     }
+                    BridgeCommand::Keyguard { locked } => {
+                        super::statusbar::keyguard(locked);
+                        Ok(())
+                    }
                     BridgeCommand::LockFrameReady => {
                         LOCK_VEIL.store(false, Ordering::Relaxed);
                         wake_main();

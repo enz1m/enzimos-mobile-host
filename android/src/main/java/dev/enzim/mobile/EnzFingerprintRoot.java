@@ -44,7 +44,7 @@ import java.lang.reflect.Method;
  */
 @SuppressLint({"PrivateApi", "DiscouragedPrivateApi", "BlockedPrivateApi"})
 public final class EnzFingerprintRoot {
-    private static final String KEYGUARD_PACKAGE = "com.android.systemui";
+    private static String keyguardPackage = "com.android.systemui";
     private static final String RECEIVER = "android.hardware.fingerprint.IFingerprintServiceReceiver";
 
     private static Object service;
@@ -60,6 +60,12 @@ public final class EnzFingerprintRoot {
     private static volatile boolean active;
 
     public static void main(String[] args) {
+        android.content.res.Resources res = android.content.res.Resources.getSystem();
+        int id = res.getIdentifier("config_keyguardComponent", "string", "android");
+        if (id != 0) {
+            android.content.ComponentName component = android.content.ComponentName.unflattenFromString(res.getString(id));
+            if (component != null) keyguardPackage = component.getPackageName();
+        }
         try {
             Class<?> sm = Class.forName("android.os.ServiceManager");
             IBinder b = (IBinder) sm.getMethod("getService", String.class).invoke(null, "fingerprint");
@@ -111,7 +117,7 @@ public final class EnzFingerprintRoot {
             Object builder = builderClass.getConstructor().newInstance();
             builderClass.getMethod("setUserId", int.class).invoke(builder, 0);
             builderClass.getMethod("setSensorId", int.class).invoke(builder, -1);
-            builderClass.getMethod("setOpPackageName", String.class).invoke(builder, KEYGUARD_PACKAGE);
+            builderClass.getMethod("setOpPackageName", String.class).invoke(builder, keyguardPackage);
             Object options = builderClass.getMethod("build").invoke(builder);
             token = new Binder();
             // a receiver of its own: the old request's "canceled" must not end this one
@@ -146,7 +152,7 @@ public final class EnzFingerprintRoot {
             for (int i = 0; i < types.length; i++) {
                 if (types[i] == IBinder.class) a[i] = token;
                 else if (types[i] == long.class) a[i] = requestId;
-                else if (types[i] == String.class && !pkg) { a[i] = KEYGUARD_PACKAGE; pkg = true; }
+                else if (types[i] == String.class && !pkg) { a[i] = keyguardPackage; pkg = true; }
                 else a[i] = null;
             }
             m.invoke(service, a);

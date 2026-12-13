@@ -14,6 +14,13 @@ use super::{apk_path, broadcast, BRIDGE_CLIENTS};
 
 /// The helper's stdin (the prompt's answers)
 static STDIN: Mutex<Option<std::fs::File>> = Mutex::new(None);
+// Fail closed until the shell connects. Replay the state after a helper restart.
+static LOCKED: AtomicBool = AtomicBool::new(true);
+
+pub(crate) fn keyguard(locked: bool) {
+    LOCKED.store(locked, Ordering::SeqCst);
+    answer(if locked { "keyguard locked" } else { "keyguard unlocked" });
+}
 /// An app's prompt is up with a fingerprint sensor (a finger on the mark is for it)
 static PROMPT_FINGER: AtomicBool = AtomicBool::new(false);
 
@@ -65,7 +72,14 @@ pub(crate) fn spawn() {
                 let mut f = line.splitn(5, ' ');
                 match f.next() {
                     Some("systemui") => systemui = true,
-                    Some("ready") => log::info!("statusbar: the shell is Android's status bar"),
+                    Some("ready") => {
+                        if let Ok(mut g) = STDIN.lock() {
+                            if let Some(stdin) = g.as_mut() {
+                                let state = if LOCKED.load(Ordering::SeqCst) { "locked" } else { "unlocked" };
+                                let _ = writeln!(stdin, "keyguard {state}");
+                            }
+                        }
+                    }
                     Some("toast") => {
                         let (Some(id), Some(long), Some(pkg), Some(b64)) = (f.next(), f.next(), f.next(), f.next()) else {
                             continue;

@@ -68,6 +68,8 @@ public final class EnzStatusBarRoot {
         }
         bar.service = service;
         register.invoke(service, barClass.cast(asBar));
+        KeyguardRoot keyguard = new KeyguardRoot();
+        try { keyguard.attach(); } catch (Throwable t) { System.err.println("keyguard attach: " + t); }
         emit("ready");
         sim.watch();
         // stdin closing (the compositor stopped or went) ends us; Android then has no status bar again
@@ -76,6 +78,7 @@ public final class EnzStatusBarRoot {
             while ((line = in.readLine()) != null) {
                 try {
                     if (line.equals("sim") || line.startsWith("sim ")) sim.answer(line.split(" "));
+                    else if (line.startsWith("keyguard ")) keyguard.show(!line.equals("keyguard unlocked"));
                     else bar.answer(line.trim());
                 } catch (Throwable t) {
                     System.err.println("statusbar answer: " + t);
@@ -107,7 +110,7 @@ public final class EnzStatusBarRoot {
      * read the way AIDL writes them, by the interface's own method signatures: what Android's
      * version sends is what is read, whatever was added around it.
      */
-    private static final class Bar extends Binder {
+    static final class Bar extends Binder {
         private final Map<Integer, Method> byCode = new HashMap<>();
         private final Map<String, Object[]> toasts = new HashMap<>();
         private Object service;
@@ -417,7 +420,7 @@ public final class EnzStatusBarRoot {
         }
 
         /** The arguments of one call, as AIDL wrote them; null at a type it can't read */
-        private static Object[] read(Parcel p, Class<?>[] types) throws Exception {
+        static Object[] read(Parcel p, Class<?>[] types) throws Exception {
             Object[] out = new Object[types.length];
             for (int i = 0; i < types.length; i++) {
                 Class<?> t = types[i];

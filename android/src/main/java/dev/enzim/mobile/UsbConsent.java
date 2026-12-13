@@ -22,6 +22,7 @@ public final class UsbConsent extends SystemConsent {
 
     @Override protected void onCreate(Bundle state) {
         super.onCreate(state);
+        if (getSystemService(android.app.KeyguardManager.class).isKeyguardLocked()) { finish(); return; }
         Intent i = getIntent();
         Object extra = i.getExtras() == null ? null : i.getExtras().get(Intent.EXTRA_INTENT);
         if (extra instanceof PendingIntent) reply = (PendingIntent) extra;

@@ -545,6 +545,7 @@ pub(crate) enum BridgeCommand {
     SetDesktopMode { enabled: bool },
     /// The shell has drawn its lock screen after `screen_locked`: lift the black veil
     LockFrameReady,
+    Keyguard { locked: bool },
     /// Slide the keyboard away (the shell closes it after) / back up
     OskSlide { up: bool },
     /// Text the shell copies (a notification's one-time code): the compositor's clipboard, as a

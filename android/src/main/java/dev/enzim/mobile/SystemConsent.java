@@ -38,6 +38,10 @@ public abstract class SystemConsent extends Activity {
 
     final void answer(JSONObject grant) {
         if (answered) return;
+        if (grant != null && getSystemService(android.app.KeyguardManager.class).isKeyguardLocked()) {
+            answer(null);
+            return;
+        }
         answered = true;
         JSONObject request = grant == null ? denial() : grant;
         String apk = getPackageCodePath();
