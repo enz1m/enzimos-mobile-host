@@ -17,7 +17,10 @@ pub(super) fn spawn_wayland_fd_watcher(
                 .iter()
                 .map(|fd| libc::pollfd { fd: *fd, events: libc::POLLIN, revents: 0 })
                 .collect();
-            let r = unsafe { libc::poll(pfds.as_mut_ptr(), pfds.len() as libc::nfds_t, 1000) };
+            let r = unsafe { libc::poll(pfds.as_mut_ptr(), pfds.len() as libc::nfds_t, 30_000) };
+            if matches!(ack_rx.try_recv(), Err(crossbeam_channel::TryRecvError::Disconnected)) {
+                break;
+            }
             if r > 0 {
                 waker.wake();
                 // Wait until the main loop dispatched (or 50ms safety timeout)

@@ -203,6 +203,8 @@ pub extern "C" fn Java_dev_enzim_mobile_CompositorActivity_onScreenWoke(
 ) {
     cache_activity_class(&env, &class);
     SCREEN_ASLEEP.store(false, Ordering::Relaxed);
+    wake_main();
+    crate::desktop::wake_watcher();
     FORCE_REFRESH.store(true, Ordering::Relaxed);
     wake_poll();
     if let Ok(mut t) = WOKE_AT.lock() {
@@ -269,6 +271,8 @@ pub extern "C" fn Java_dev_enzim_mobile_CompositorActivity_onCallStateChanged(
     INCALL_LIVE.store(call_state != "idle", Ordering::Relaxed);
     if call_state != "idle" {
         SCREEN_ASLEEP.store(false, Ordering::Relaxed);
+        wake_main();
+        wake_poll();
     }
     if let (Some(state), Some(clients)) = (BRIDGE_STATE.get(), BRIDGE_CLIENTS.get()) {
         if let Ok(mut st) = state.lock() {

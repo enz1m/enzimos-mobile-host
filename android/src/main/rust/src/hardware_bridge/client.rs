@@ -725,6 +725,8 @@ pub(crate) fn handle_client(
                     BridgeCommand::DemoRefresh => Ok(()),
                     BridgeCommand::SimulateIncomingCall { number, name, label, sim, other, other_state, can_hold } => {
                         SCREEN_ASLEEP.store(false, Ordering::Relaxed);
+                        wake_main();
+                        wake_poll();
                         if let Ok(mut st) = state.lock() {
                             st.call_state = "ringing".to_owned();
                             st.call_number = number;

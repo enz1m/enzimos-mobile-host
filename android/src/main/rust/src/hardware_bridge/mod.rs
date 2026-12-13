@@ -735,7 +735,7 @@ pub fn start() {
 
                 // Pause background dumpsys/su polling completely while screen is asleep!
                 if is_screen_asleep() {
-                    let _ = wake.recv_timeout(Duration::from_secs(3));
+                    let _ = wake.recv_timeout(Duration::from_secs(30));
                     continue;
                 }
 

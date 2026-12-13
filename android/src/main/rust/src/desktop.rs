@@ -55,9 +55,26 @@ static CHANGED: AtomicBool = AtomicBool::new(false);
 pub static ENABLED: AtomicBool = AtomicBool::new(true);
 const OFF_MARKER: &str = "/data/user_de/0/dev.enzim.mobile/files/shared/desktop-mode-off";
 
+static WATCHER: std::sync::OnceLock<std::thread::Thread> = std::sync::OnceLock::new();
+
+pub(crate) fn wake_watcher() {
+    if let Some(thread) = WATCHER.get() {
+        thread.unpark();
+    }
+}
+
+#[no_mangle]
+pub extern "C" fn Java_dev_enzim_mobile_CompositorActivity_onUsbChanged(
+    _env: jni::JNIEnv,
+    _class: jni::objects::JClass,
+) {
+    wake_watcher();
+}
+
 /// Turn desktop mode on / off (and remember it)
 pub fn set_enabled(on: bool) {
     ENABLED.store(on, Ordering::Relaxed);
+    wake_watcher();
     if on {
         let _ = std::fs::remove_file(OFF_MARKER);
     } else {
@@ -174,6 +191,7 @@ pub extern "C" fn Java_dev_enzim_mobile_EnzMonitor_onMonitorSurface(
         g.1 += 1;
         (old, g.1)
     };
+    wake_watcher();
     log::info!("Desktop: monitor window {:?}", win.map(|m| (m.w, m.h)));
     CHANGED.store(true, Ordering::Release);
     // (no compositor loop running: nothing draws into the window, nothing to wait for)
@@ -250,9 +268,11 @@ impl MonitorHelper {
                         if tx.send(line).is_err() {
                             break;
                         }
+                        wake_watcher();
                     }
                 });
             }
+            self.retry_at = None;
             self.child = Some(child);
             self.rx = Some(rx);
         }
@@ -435,19 +455,31 @@ pub fn spawn_watcher() {
     }
     ENABLED.store(!std::path::Path::new(OFF_MARKER).exists(), Ordering::Relaxed);
     let _ = std::thread::Builder::new().name("desktop-watch".into()).spawn(|| {
+        let _ = WATCHER.set(std::thread::current());
         let mut dock = false;
         let mut last: Option<Monitor> = None;
-        let mut check_every = 0u32;
         // when DisplayLinkManager was last seen running: checking costs a root process (and
         // bionic's posix_spawn makes ART log a stack trace for each), so only every 30 s
         let mut manager_seen: Option<std::time::Instant> = None;
         let mut helper = MonitorHelper::new();
+        let mut last_check = None;
         loop {
-            std::thread::sleep(Duration::from_millis(500));
+            // USB broadcasts, connector reports and surface changes unpark us.
+            // Only a live DisplayLink framebuffer needs polling for mode changes.
+            let delay = if dock {
+                Duration::from_millis(500)
+            } else if helper.retry_at.is_some() || !crate::hardware_bridge::is_screen_asleep() {
+                Duration::from_secs(2)
+            } else {
+                Duration::from_secs(30)
+            };
+            if last_check.is_some() {
+                std::thread::park_timeout(delay);
+            }
             let enabled = ENABLED.load(Ordering::Relaxed);
             helper.keep(enabled);
-            // the dock: every 2 s (UsbManager through JNI, cheap)
-            if check_every == 0 {
+            if !dock || !enabled || last_check.is_none_or(|t: std::time::Instant| t.elapsed() >= Duration::from_secs(2)) {
+                last_check = Some(std::time::Instant::now());
                 let now = enabled && dock_present();
                 let fresh = manager_seen.is_some_and(|t| t.elapsed() < Duration::from_secs(30));
                 if !now {
@@ -472,7 +504,6 @@ pub fn spawn_watcher() {
                 }
                 dock = now;
             }
-            check_every = (check_every + 1) % 4;
             // a monitor the phone drives itself comes first (its window is there), else the dock's
             let own = monitor_window().0.filter(|_| enabled).map(|m| Monitor { w: m.w, h: m.h });
             let monitor = if own.is_some() {

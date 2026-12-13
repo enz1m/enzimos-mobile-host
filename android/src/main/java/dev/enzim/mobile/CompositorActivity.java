@@ -45,6 +45,7 @@ public class CompositorActivity extends NativeActivity {
     private long lastResumeMs = 0L;
     private static native void onScreenLocked();
     private static native void onScreenWoke();
+    private static native void onUsbChanged();
     private static native void onBiometricResult(boolean success);
     private static native void onBiometricAvailabilityChanged(boolean available);
     /** Android's user is still locked (credential storage closed, after a reboot) */
@@ -908,12 +909,16 @@ public class CompositorActivity extends NativeActivity {
                     Log.i(TAG, "Screen ON -> waking enzUI Lockscreen / biometrics");
                     try { onScreenWoke(); } catch (Throwable ignored) {}
                     dismissInsecureKeyguard();
+                } else {
+                    onUsbChanged();
                 }
             }
         };
         IntentFilter filter = new IntentFilter();
         filter.addAction(Intent.ACTION_SCREEN_OFF);
         filter.addAction(Intent.ACTION_SCREEN_ON);
+        filter.addAction(android.hardware.usb.UsbManager.ACTION_USB_DEVICE_ATTACHED);
+        filter.addAction(android.hardware.usb.UsbManager.ACTION_USB_DEVICE_DETACHED);
         registerReceiver(mScreenReceiver, filter);
 
         // Pre-initialize monitor singletons

@@ -275,7 +275,10 @@ fn android_main(app: AndroidApp) {
         // desktop mode: a frame waiting for the monitor's pace (see below) is due this soon
         let desktop_due = (desktop_on.is_some() && (busy || compositor.needs_redraw()))
             .then(|| DESKTOP_FRAME.saturating_sub(frame_started.elapsed()).as_millis().max(1) as u64);
-        let poll_ms = if asleep || !(has_window || desktop_on.is_some()) {
+        let poll_ms = if asleep {
+            // Screen, call, monitor and Wayland events wake the looper directly.
+            30_000
+        } else if !(has_window || desktop_on.is_some()) {
             500
         } else if let Some(ms) = desktop_due {
             ms
