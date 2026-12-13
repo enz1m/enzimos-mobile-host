@@ -14,10 +14,11 @@ import org.json.JSONObject;
 /** Private activities launched by system_server. Only the decision crosses into app_process. */
 public abstract class SystemConsent extends Activity {
     private boolean answered;
+    private AlertDialog dialog;
 
     void confirm(String title, String message, JSONObject request) {
         if (getSystemService(android.app.KeyguardManager.class).isKeyguardLocked()) { answer(null); return; }
-        AlertDialog dialog = new AlertDialog.Builder(this).setTitle(title).setMessage(message)
+        dialog = new AlertDialog.Builder(this).setTitle(title).setMessage(message)
                 .setPositiveButton("Allow once", (d, w) -> answer(request))
                 .setNegativeButton("Cancel", (d, w) -> answer(null))
                 .setOnCancelListener(d -> answer(null)).create();
@@ -27,6 +28,11 @@ public abstract class SystemConsent extends Activity {
         allow.setFilterTouchesWhenObscured(true);
         allow.setEnabled(false);
         allow.postDelayed(() -> allow.setEnabled(true), 800);
+    }
+
+    @Override protected void onDestroy() {
+        if (dialog != null) dialog.dismiss();
+        super.onDestroy();
     }
 
     @Override protected void onStop() {

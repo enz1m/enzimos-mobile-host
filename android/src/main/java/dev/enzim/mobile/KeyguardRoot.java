@@ -84,6 +84,15 @@ final class KeyguardRoot extends Binder {
 
     synchronized void show(boolean locked) throws Exception {
         showing = locked;
+        // ActivityTaskManager keeps its own visibility bit. A stale true value immediately
+        // stops ordinary activities (including USB consent) behind the shell.
+        try {
+            Object tasks = SystemConsent.service("activity_task", "android.app.IActivityTaskManager");
+            tasks.getClass().getMethod("setLockScreenShown", boolean.class, boolean.class)
+                    .invoke(tasks, locked, false);
+        } catch (Exception e) {
+            System.err.println("keyguard visibility unavailable: " + e.getClass().getSimpleName());
+        }
         if (monitor == null) return;
         Class<?> c = monitor.getClass();
         c.getMethod("onShowingStateChanged", boolean.class, int.class).invoke(monitor, locked, 0);
