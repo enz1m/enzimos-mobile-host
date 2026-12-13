@@ -72,7 +72,10 @@ public abstract class SystemConsent extends Activity {
                 out.writeUTF(request.toString());
             }
             if (!p.waitFor(8, TimeUnit.SECONDS)) p.destroy();
-            else return p.exitValue() == 0;
+            // A root wrapper can report success even when app_process crashed.
+            else try (DataInputStream in = new DataInputStream(p.getInputStream())) {
+                return p.exitValue() == 0 && in.read() == 1;
+            }
         } catch (Exception ignored) {}
         android.util.Log.w("SystemConsent", "Could not submit decision");
         return false;
@@ -81,13 +84,21 @@ public abstract class SystemConsent extends Activity {
     static Object service(String name, String iface) throws Exception {
         Object binder = Class.forName("android.os.ServiceManager").getMethod("getService", String.class)
                 .invoke(null, name);
+        if (binder == null) throw new IllegalStateException("Service unavailable");
         return Class.forName(iface + "$Stub").getMethod("asInterface", IBinder.class).invoke(null, binder);
     }
 
-    public static void main(String[] args) throws Exception {
-        JSONObject request = new JSONObject(new DataInputStream(System.in).readUTF());
-        if (request.has("usb")) UsbConsent.grant(request);
-        else DebugConsent.respond(request);
+    public static void main(String[] args) {
+        try {
+            JSONObject request = new JSONObject(new DataInputStream(System.in).readUTF());
+            if (request.has("usb")) UsbConsent.grant(request);
+            else DebugConsent.respond(request);
+            System.out.write(1);
+            System.out.flush();
+        } catch (Exception | LinkageError unavailable) {
+            // A detached device or unavailable service is a denial. Never log the request.
+            System.exit(1);
+        }
         System.exit(0);
     }
 }
