@@ -34,7 +34,7 @@ import java.lang.reflect.Method;
  *   Enrolling needs Android's own credential: Android checks it (gatekeeper) before a print is
  *   added, as its Settings does.
  *
- * Lock screen (no arguments), stdin one command per line:  listen | cancel  (EOF: stop, exit)
+ * Lock screen (through RootServices), one command per line:  listen | cancel  (EOF: stop, exit)
  *   | down <x> <y> <size> | up <x> <y> <size>: a finger on / off an under-display sensor, in the
  *   panel's pixels. Android's own system UI reports these from its overlay; with our lock screen
  *   nobody else does, and the sensor only reads while it is told a finger is there.
@@ -59,7 +59,9 @@ public final class EnzFingerprintRoot {
     private static Receiver listening;
     private static volatile boolean active;
 
-    public static void main(String[] args) {
+    private static boolean shared;
+
+    private static boolean init() {
         android.content.res.Resources res = android.content.res.Resources.getSystem();
         int id = res.getIdentifier("config_keyguardComponent", "string", "android");
         if (id != 0) {
@@ -75,10 +77,14 @@ public final class EnzFingerprintRoot {
             Receiver r = new Receiver();
             receiver = Class.forName(RECEIVER + "$Stub").getMethod("asInterface", IBinder.class).invoke(null, r);
         } catch (Throwable t) {
-            emit("unavailable " + t);
-            return;
+            emit("unavailable " + t.getClass().getSimpleName());
+            return false;
         }
-        if (args.length > 0) {
+        return true;
+    }
+
+    public static void main(String[] args) {
+        if (args.length > 0 && init()) {
             try {
                 admin(args);
             } catch (Throwable t) {
@@ -88,25 +94,24 @@ public final class EnzFingerprintRoot {
             System.exit(0);
             return;
         }
-        emit("ready");
-        try (BufferedReader in = new BufferedReader(new InputStreamReader(System.in))) {
-            String line;
-            while ((line = in.readLine()) != null) {
-                String cmd = line.trim();
-                switch (cmd) {
-                    case "listen": wanted = true; listen(); break;
-                    case "cancel": wanted = false; cancel(); break;
-                    default: pointer(cmd); break;
-                }
-            }
-        } catch (Throwable ignored) {
+    }
+
+    static void command(String cmd) {
+        if (!shared) {
+            if (!cmd.equals("listen")) return;
+            shared = true;
+            if (!init()) return;
+            emit("ready");
         }
-        cancel();
-        System.exit(0);
+        switch (cmd) {
+            case "listen": wanted = true; listen(); break;
+            case "cancel": wanted = false; cancel(); break;
+            default: pointer(cmd); break;
+        }
     }
 
     private static synchronized void emit(String s) {
-        System.out.println(s);
+        System.out.println(shared ? "fp " + s : s);
         System.out.flush();
     }
 

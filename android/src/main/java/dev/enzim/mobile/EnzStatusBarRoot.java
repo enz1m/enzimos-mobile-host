@@ -8,8 +8,7 @@ import android.os.Parcelable;
 import android.text.TextUtils;
 import android.util.Base64;
 
-import java.io.BufferedReader;
-import java.io.InputStreamReader;
+import java.util.function.Consumer;
 import java.lang.reflect.Field;
 import java.lang.reflect.Method;
 import java.nio.charset.StandardCharsets;
@@ -23,8 +22,7 @@ import java.util.Map;
  * registers as that status bar and passes them to the shell, which shows them.
  *
  * Runs as root through `app_process` (like VdHelper): registering a status bar takes
- * STATUS_BAR_SERVICE, which root passes. Kept running while the compositor runs; ends when its
- * stdin closes. Exits at once, printing `systemui`, when SystemUI is there (it is the status bar).
+ * STATUS_BAR_SERVICE, which root passes. RootServices owns the pipe. Skip registration, printing `systemui`, when SystemUI is there (it is the status bar).
  *
  * Apps' BiometricPrompt comes the same way (Android shows it in its status bar's process): the
  * shell draws the prompt, a finger on an under-display sensor's mark goes to the prompt's request,
@@ -46,10 +44,10 @@ public final class EnzStatusBarRoot {
         System.out.flush();
     }
 
-    public static void main(String[] args) throws Exception {
+    static Consumer<String> register() throws Exception {
         if (systemUiInstalled()) {
             emit("systemui");
-            return;
+            return null;
         }
         Bar bar = new Bar();
         SimUnlock sim = new SimUnlock(EnzStatusBarRoot::emit);
@@ -63,8 +61,7 @@ public final class EnzStatusBarRoot {
             if (m.getName().equals("registerStatusBar") && m.getParameterTypes().length == 1) register = m;
         }
         if (register == null) {
-            emit("error no registerStatusBar");
-            return;
+            throw new NoSuchMethodException("registerStatusBar");
         }
         bar.service = service;
         register.invoke(service, barClass.cast(asBar));
@@ -72,21 +69,15 @@ public final class EnzStatusBarRoot {
         try { keyguard.attach(); } catch (Throwable t) { System.err.println("keyguard attach: " + t); }
         emit("ready");
         sim.watch();
-        // stdin closing (the compositor stopped or went) ends us; Android then has no status bar again
-        try (BufferedReader in = new BufferedReader(new InputStreamReader(System.in))) {
-            String line;
-            while ((line = in.readLine()) != null) {
-                try {
-                    if (line.equals("sim") || line.startsWith("sim ")) sim.answer(line.split(" "));
-                    else if (line.startsWith("keyguard ")) keyguard.show(!line.equals("keyguard unlocked"));
-                    else bar.answer(line.trim());
-                } catch (Throwable t) {
-                    System.err.println("statusbar answer: " + t.getClass().getSimpleName());
-                }
+        return line -> {
+            try {
+                if (line.equals("sim") || line.startsWith("sim ")) sim.answer(line.split(" "));
+                else if (line.startsWith("keyguard ")) keyguard.show(!line.equals("keyguard unlocked"));
+                else bar.answer(line.trim());
+            } catch (Throwable t) {
+                System.err.println("statusbar answer: " + t.getClass().getSimpleName());
             }
-        } catch (Throwable ignored) {
-        }
-        System.exit(0);
+        };
     }
 
     /** SystemUI's package is installed (not left out): it registers as the status bar itself */

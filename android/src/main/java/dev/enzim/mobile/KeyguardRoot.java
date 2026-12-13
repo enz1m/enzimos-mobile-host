@@ -4,7 +4,6 @@ import android.content.Context;
 import android.content.Intent;
 import android.os.Binder;
 import android.os.Bundle;
-import android.os.Looper;
 import android.os.Parcel;
 import java.lang.reflect.Field;
 import java.lang.reflect.Method;
@@ -20,7 +19,6 @@ final class KeyguardRoot extends Binder {
     private Object monitor;
 
     void attach() throws Exception {
-        Looper.prepareMainLooper();
         Class<?> thread = Class.forName("android.app.ActivityThread");
         Context context = (Context) thread.getMethod("getSystemContext").invoke(thread.getMethod("systemMain").invoke(null));
         Class<?> stub = Class.forName(IFACE + "$Stub");

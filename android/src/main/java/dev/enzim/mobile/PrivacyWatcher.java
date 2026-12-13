@@ -4,7 +4,6 @@ import android.annotation.SuppressLint;
 import android.app.AppOpsManager;
 import android.content.Context;
 import android.os.IBinder;
-import android.os.Looper;
 
 import java.lang.reflect.Constructor;
 import java.util.List;
@@ -17,7 +16,7 @@ import java.util.List;
  * shell draws them inside its status bar and Control Center instead.
  *
  * stdout: "op <name> <uid> <package> <1|0>" for every change (current users first);
- * exits when stdin closes (the compositor went away).
+ * RootServices owns the pipe and the process lifetime.
  */
 @SuppressLint({"PrivateApi", "DiscouragedPrivateApi"})
 public final class PrivacyWatcher {
@@ -39,12 +38,11 @@ public final class PrivacyWatcher {
     }
 
     static synchronized void emit(String op, int uid, String pkg, boolean active) {
-        System.out.println("op " + op + " " + uid + " " + pkg + " " + (active ? 1 : 0));
+        System.out.println("privacy op " + op + " " + uid + " " + pkg + " " + (active ? 1 : 0));
         System.out.flush();
     }
 
-    public static void main(String[] args) throws Exception {
-        if (Looper.getMainLooper() == null) Looper.prepareMainLooper();
+    static void watch() throws Exception {
         IBinder b = (IBinder) Class.forName("android.os.ServiceManager")
                 .getMethod("getService", String.class).invoke(null, "appops");
         Class<?> iface = Class.forName("com.android.internal.app.IAppOpsService");
@@ -73,20 +71,9 @@ public final class PrivacyWatcher {
                     }
                 }
             }
-        } catch (Exception e) {
-            System.out.println("initial: " + e);
+        } catch (Throwable e) {
+            System.err.println("initial: " + e);
         }
-        System.out.println("ready");
-        System.out.flush();
-
-        Thread stdin = new Thread(() -> {
-            try {
-                while (System.in.read() >= 0) { /* nothing to read; EOF ends us */ }
-            } catch (Exception ignored) {}
-            System.exit(0);
-        }, "stdin");
-        stdin.setDaemon(true);
-        stdin.start();
-        Looper.loop();
+        System.out.println("privacy ready");
     }
 }

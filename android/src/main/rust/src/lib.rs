@@ -84,7 +84,6 @@ fn android_main(app: AndroidApp) {
         system_services::init_all_channels();
         hardware_bridge::start();
         camera_stream::start();
-        privacy::start();
     });
 
     let mut compositor = WaylandCompositor::new().expect("Failed to create Wayland compositor");

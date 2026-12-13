@@ -1,9 +1,7 @@
 //! The lock screen's fingerprint without Android's dialog: `EnzFingerprintRoot` (root, through
 //! `app_process`) asks Android as its lock screen, which a side / under-display sensor needs to
-//! listen silently (any other caller gets Android's BiometricPrompt over the shell). One helper
-//! runs while it's wanted; commands go to its stdin, its events come back as the shell's
-//! `biometric_ok` / `biometric_fail` gestures. If it can't run, the caller falls back to the
-//! activity's own request.
+//! listen silently. RootServices shares its pipe with the status bar. Enrollment and other
+//! administrative commands still have their own process and private stdin.
 
 use std::io::{BufRead, BufReader, Write};
 use std::sync::Mutex;
@@ -11,70 +9,34 @@ use std::sync::atomic::{AtomicBool, Ordering};
 
 use super::{apk_path, send_gesture};
 
-static HELPER: Mutex<Option<crate::su::Child>> = Mutex::new(None);
-/// The helper said Android won't let it (then the activity's request is used from now on)
 static UNAVAILABLE: AtomicBool = AtomicBool::new(false);
 
-/// Start listening for a fingerprint; false: not possible here (use the fallback)
 pub(crate) fn listen() -> bool {
-    if UNAVAILABLE.load(Ordering::Relaxed) {
-        return false;
-    }
-    let Ok(mut helper) = HELPER.lock() else { return false };
-    if helper.as_mut().is_some_and(|c| c.try_wait()) {
-        *helper = None;
-    }
-    if helper.is_none() {
-        let Some(apk) = apk_path().filter(|a| a.chars().all(|c| c.is_ascii_alphanumeric() || "/._-=~".contains(c))) else {
-            return false;
-        };
-        let Some(mut child) = crate::su::spawn_piped(&format!(
-            "CLASSPATH={apk} exec app_process /system/bin dev.enzim.mobile.EnzFingerprintRoot"
-        )) else {
-            return false;
-        };
-        let Some(out) = child.stdout.take() else { return false };
-        let _ = std::thread::Builder::new().name("fingerprint".into()).spawn(move || {
-            for line in BufReader::new(out).lines() {
-                let Ok(line) = line else { break };
-                match line.trim() {
-                    "ok" => send_gesture("biometric_ok"),
-                    "fail" => send_gesture("biometric_fail"),
-                    "ready" => {}
-                    e if e.starts_with("error ") => {
-                        // 5 / 10: canceled (by us: unlocked by PIN, screen off, a new request)
-                        if !matches!(e, "error 5" | "error 10") {
-                            log::warn!("fingerprint: {e}");
-                            send_gesture("biometric_fail");
-                        }
-                    }
-                    e if e.starts_with("unavailable") => {
-                        log::warn!("fingerprint helper: {e}; Android's own prompt from now on");
-                        UNAVAILABLE.store(true, Ordering::Relaxed);
-                        let _ = super::call_activity_static_void("requestBiometricAuth");
-                    }
-                    _ => {}
-                }
-            }
-        });
-        *helper = Some(child);
-    }
-    let sent = helper.as_mut().and_then(|c| c.stdin.as_mut()).is_some_and(|i| i.write_all(b"listen\n").is_ok());
-    if !sent {
-        if let Some(mut c) = helper.take() {
-            c.kill();
-            c.wait();
-        }
-    }
-    sent
+    !UNAVAILABLE.load(Ordering::Relaxed) && super::statusbar::fingerprint("listen")
 }
 
-/// Stop listening (the helper stays, idle)
 pub(crate) fn cancel() {
-    if let Ok(mut helper) = HELPER.lock() {
-        if let Some(stdin) = helper.as_mut().and_then(|c| c.stdin.as_mut()) {
-            let _ = stdin.write_all(b"cancel\n");
+    super::statusbar::fingerprint("cancel");
+}
+
+pub(super) fn event(line: &str) {
+    match line.trim() {
+        "ok" => send_gesture("biometric_ok"),
+        "fail" => send_gesture("biometric_fail"),
+        "ready" => {}
+        e if e.starts_with("error ") => {
+            // 5 / 10: canceled (by us: unlocked by PIN, screen off, a new request)
+            if !matches!(e, "error 5" | "error 10") {
+                log::warn!("fingerprint: {e}");
+                send_gesture("biometric_fail");
+            }
         }
+        e if e.starts_with("unavailable") => {
+            log::warn!("fingerprint helper: {e}; Android's own prompt from now on");
+            UNAVAILABLE.store(true, Ordering::Relaxed);
+            let _ = super::call_activity_static_void("requestBiometricAuth");
+        }
+        _ => {}
     }
 }
 
@@ -181,13 +143,13 @@ pub(crate) fn touch(down: bool, x: f32, y: f32, size: f32) {
         return;
     }
     let line = format!("{} {x:.1} {y:.1} {size:.1}\n", if down { "down" } else { "up" });
-    for slot in [&ENROLL, &HELPER] {
-        let Ok(mut child) = slot.lock() else { continue };
+    if let Ok(mut child) = ENROLL.lock() {
         if let Some(stdin) = child.as_mut().and_then(|c| c.stdin.as_mut()) {
             let _ = stdin.write_all(line.as_bytes());
             return;
         }
     }
+    super::statusbar::fingerprint(line.trim_end());
 }
 
 pub(crate) fn rename(id: i32, name: &str) -> Result<(), String> {

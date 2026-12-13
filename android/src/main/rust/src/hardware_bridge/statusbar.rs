@@ -2,8 +2,8 @@
 //! with SystemUI left out, Android hands its status bar what apps ask of it (toasts first). The
 //! helper registers as that status bar while the compositor runs; what it reports goes to the
 //! shell as bridge messages (`android_toast` / `android_toast_hide`, `android_prompt` for apps'
-//! BiometricPrompt), and the shell's answers to a prompt go back to its stdin. Not started again
-//! once it said SystemUI is there (SystemUI is the status bar then).
+//! BiometricPrompt), and the shell's answers to a prompt go back to its stdin. RootServices also routes the
+//! independent fingerprint and privacy streams when SystemUI owns the status bar.
 
 use std::io::{BufRead, BufReader, Write};
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -12,7 +12,8 @@ use std::time::Duration;
 
 use super::{apk_path, broadcast, BRIDGE_CLIENTS};
 
-/// The helper's stdin (the prompt's answers)
+// Serialize command writes and state replay across restarts.
+static LISTENING: AtomicBool = AtomicBool::new(false);
 static STDIN: Mutex<Option<std::fs::File>> = Mutex::new(None);
 // Fail closed until the shell connects. Replay the state after a helper restart.
 static LOCKED: AtomicBool = AtomicBool::new(true);
@@ -26,14 +27,26 @@ static PROMPT_FINGER: AtomicBool = AtomicBool::new(false);
 
 /// The shell's answer to the prompt on screen
 pub(crate) fn answer(a: &str) {
-    if a.contains('\n') {
+    if a.contains(['\n', '\r']) {
         return;
     }
     if let Ok(mut g) = STDIN.lock() {
         if let Some(stdin) = g.as_mut() {
-            let _ = stdin.write_all(format!("{a}\n").as_bytes());
+            let _ = stdin.write_all(format!("bar {a}\n").as_bytes());
         }
     }
+}
+
+pub(super) fn fingerprint(command: &str) -> bool {
+    let Ok(mut pipe) = STDIN.lock() else { return false };
+    match command {
+        "listen" => LISTENING.store(true, Ordering::Relaxed),
+        "cancel" => LISTENING.store(false, Ordering::Relaxed),
+        _ => {}
+    }
+    // A listen during startup is replayed as soon as the pipe connects.
+    let Some(stdin) = pipe.as_mut() else { return command == "listen" };
+    stdin.write_all(format!("fp {command}\n").as_bytes()).is_ok()
 }
 
 /// A finger on an under-display sensor's mark while an app's prompt is up: true when it went there
@@ -58,26 +71,39 @@ pub(crate) fn spawn() {
             continue;
         };
         let Some(mut child) = crate::su::spawn_piped(&format!(
-            "CLASSPATH={apk} exec app_process /system/bin dev.enzim.mobile.EnzStatusBarRoot 2>>/data/local/tmp/enzui-statusbar.log"
+            "CLASSPATH={apk} exec app_process /system/bin dev.enzim.mobile.RootServices 2>>/data/local/tmp/enzui-statusbar.log"
         )) else {
             std::thread::sleep(Duration::from_secs(10));
             continue;
         };
-        let mut systemui = false;
+        let privacy = crate::privacy::start();
         if let Ok(mut g) = STDIN.lock() {
             *g = child.stdin.take();
+            if LISTENING.load(Ordering::Relaxed) {
+                if let Some(stdin) = g.as_mut() {
+                    let _ = stdin.write_all(b"fp listen\n");
+                }
+            }
         }
         if let Some(out) = child.stdout.take() {
             for line in BufReader::new(out).lines().map_while(Result::ok) {
+                if let Some(event) = line.strip_prefix("privacy ") {
+                    let _ = privacy.send(event.to_owned());
+                    continue;
+                }
+                if let Some(event) = line.strip_prefix("fp ") {
+                    super::fingerprint::event(event);
+                    continue;
+                }
                 let mut f = line.splitn(5, ' ');
                 match f.next() {
-                    Some("systemui") => systemui = true,
+                    Some("systemui") => log::info!("statusbar: SystemUI owns the status bar"),
                     Some("ready") => {
                         log::info!("statusbar: the shell is Android's status bar");
                         if let Ok(mut g) = STDIN.lock() {
                             if let Some(stdin) = g.as_mut() {
                                 let state = if LOCKED.load(Ordering::SeqCst) { "locked" } else { "unlocked" };
-                                let _ = writeln!(stdin, "keyguard {state}");
+                                let _ = writeln!(stdin, "bar keyguard {state}");
                             }
                         }
                     }
@@ -167,10 +193,7 @@ pub(crate) fn spawn() {
             *g = None;
         }
         PROMPT_FINGER.store(false, Ordering::Relaxed);
-        if systemui {
-            log::info!("statusbar: SystemUI is there, it is the status bar");
-            return;
-        }
+        drop(privacy);
         // Replies to a dead helper can never complete. Release its input surfaces.
         for event in ["powerhide", "end", "simend"] {
             send(&serde_json::json!({ "type": "android_prompt", "event": event }));

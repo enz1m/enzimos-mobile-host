@@ -5,7 +5,7 @@
 //! comes from a root helper in our APK (`PrivacyWatcher.java`) that watches "active" app ops.
 
 use std::collections::BTreeMap;
-use std::io::{BufRead, BufReader};
+use std::sync::mpsc::{self, Sender};
 
 use crate::hardware_bridge::{self, PrivacyUse};
 
@@ -20,12 +20,6 @@ fn kind_of(op: &str) -> Option<&'static str> {
     }
 }
 
-fn su_path() -> Option<&'static str> {
-    ["/system/bin/su", "/debug_ramdisk/su", "/sbin/su"]
-        .into_iter()
-        .find(|p| std::path::Path::new(p).exists())
-}
-
 /// Hide SystemUI's indicators (the shell draws its own). Re-applied at every start, since a
 /// config sync could turn them back on.
 fn hide_system_dots() {
@@ -35,78 +29,45 @@ fn hide_system_dots() {
     );
 }
 
-/// Run the watcher for the compositor's lifetime (restarted if it dies)
-pub fn start() {
-    let _ = std::thread::Builder::new().name("privacy".into()).spawn(|| {
-        if su_path().is_none() {
-            return;
-        }
+/// Resolve labels off the pipe reader so a slow package lookup cannot delay prompts.
+/// Dropping the sender clears the previous process's snapshot before a restart.
+pub fn start() -> Sender<String> {
+    let (tx, rx) = mpsc::channel::<String>();
+    let _ = std::thread::Builder::new().name("privacy".into()).spawn(move || {
         hide_system_dots();
-        let mut backoff = 1u64;
-        loop {
-            // The APK path comes over JNI: wait until the activity is up
-            let Some(apk) = hardware_bridge::apk_path()
-                .filter(|a| a.chars().all(|c| c.is_ascii_alphanumeric() || "/._-=~".contains(c)))
-            else {
-                std::thread::sleep(std::time::Duration::from_secs(1));
+        let mut active: BTreeMap<(&'static str, String), u32> = BTreeMap::new();
+        let mut labels: BTreeMap<String, String> = BTreeMap::new();
+        for line in rx {
+            let f: Vec<&str> = line.split_whitespace().collect();
+            if f.len() != 5 || f[0] != "op" {
+                log::info!("privacy watcher: {line}");
                 continue;
-            };
-            // (vfork spawn: a fork at the compositor's start could hang before exec)
-            let child = crate::su::spawn_piped(&format!(
-                "CLASSPATH={apk} exec app_process /system/bin dev.enzim.mobile.PrivacyWatcher"
-            ));
-            let Some(mut child) = child else {
-                std::thread::sleep(std::time::Duration::from_secs(backoff));
-                backoff = (backoff * 2).min(60);
+            }
+            let (Some(kind), pkg, on) = (kind_of(f[1]), f[3], f[4] == "1") else { continue };
+            if pkg == OWN_PACKAGE {
                 continue;
-            };
-            // keep stdin open: the watcher exits when it closes (with us)
-            let _stdin = child.stdin.take();
-            let started = std::time::Instant::now();
-            // (kind, package) -> number of active ops
-            let mut active: BTreeMap<(&'static str, String), u32> = BTreeMap::new();
-            let mut labels: BTreeMap<String, String> = BTreeMap::new();
-            if let Some(out) = child.stdout.take() {
-                for line in BufReader::new(out).lines().map_while(Result::ok) {
-                    let f: Vec<&str> = line.split_whitespace().collect();
-                    if f.len() != 5 || f[0] != "op" {
-                        log::info!("privacy watcher: {line}");
-                        continue;
-                    }
-                    let (Some(kind), pkg, on) = (kind_of(f[1]), f[3], f[4] == "1") else { continue };
-                    if pkg == OWN_PACKAGE {
-                        continue;
-                    }
-                    let key = (kind, pkg.to_owned());
-                    if on {
-                        *active.entry(key).or_insert(0) += 1;
-                    } else if let Some(n) = active.get_mut(&key) {
-                        *n = n.saturating_sub(1);
-                        if *n == 0 {
-                            active.remove(&key);
-                        }
-                    }
-                    let list: Vec<PrivacyUse> = active
-                        .keys()
-                        .map(|(k, p)| PrivacyUse {
-                            kind: (*k).to_owned(),
-                            package: p.clone(),
-                            app: labels.entry(p.clone()).or_insert_with(|| hardware_bridge::app_label(p)).clone(),
-                        })
-                        .collect();
-                    log::info!("privacy: {kind} {} by {pkg}", if on { "on" } else { "off" });
-                    hardware_bridge::set_privacy(list);
+            }
+            let key = (kind, pkg.to_owned());
+            if on {
+                *active.entry(key).or_insert(0) += 1;
+            } else if let Some(n) = active.get_mut(&key) {
+                *n = n.saturating_sub(1);
+                if *n == 0 {
+                    active.remove(&key);
                 }
             }
-            child.kill();
-            child.wait();
-            hardware_bridge::set_privacy(Vec::new());
-            if started.elapsed().as_secs() > 60 {
-                backoff = 1;
-            }
-            log::warn!("privacy watcher exited; restarting in {backoff}s");
-            std::thread::sleep(std::time::Duration::from_secs(backoff));
-            backoff = (backoff * 2).min(60);
+            let list: Vec<PrivacyUse> = active
+                .keys()
+                .map(|(k, p)| PrivacyUse {
+                    kind: (*k).to_owned(),
+                    package: p.clone(),
+                    app: labels.entry(p.clone()).or_insert_with(|| hardware_bridge::app_label(p)).clone(),
+                })
+                .collect();
+            log::info!("privacy: {kind} {} by {pkg}", if on { "on" } else { "off" });
+            hardware_bridge::set_privacy(list);
         }
+        hardware_bridge::set_privacy(Vec::new());
     });
+    tx
 }
