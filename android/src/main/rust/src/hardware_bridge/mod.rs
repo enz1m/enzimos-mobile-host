@@ -30,6 +30,7 @@ mod fingerprint;
 mod jni_exports;
 mod jni_glue;
 mod protocol;
+pub(crate) mod statusbar;
 mod system_settings;
 mod telephony;
 mod wifi_info;

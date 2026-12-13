@@ -78,6 +78,10 @@ pub const SHELL_HUD_WIDE_W: i32 = 290;
 pub const SHELL_PREVIEW_W: i32 = 88;
 pub const SHELL_PREVIEW_H: i32 = 196;
 pub const SHELL_PREVIEW_MARGIN: i32 = 12;
+/// An Android app's toast (`Toast`): a pill above the bottom, never touched (Android's own)
+pub const SHELL_TOAST_W: i32 = 340;
+pub const SHELL_TOAST_H: i32 = 72;
+pub const SHELL_TOAST_BOTTOM: i32 = 40;
 /// Notification banner (heads-up) over apps, under the status bar; must match phone-shell's
 pub const SHELL_BANNER_H: i32 = 100;
 /// Switcher label atlas geometry (must match phone-shell's labels window)
@@ -122,6 +126,9 @@ pub enum ShellRole {
     Preview,
     /// Notification banner (heads-up) under the status bar, drawn and hit-tested like the HUD
     Banner,
+    /// An Android app's toast, bottom centre: drawn above everything, never hit-tested (touches
+    /// go through it, as Android's do)
+    Toast,
     /// The Back swipe's bubble (left / right edge): never drawn or hit-tested as a window, only
     /// by the Back swipe at the finger (`BackIndicator`)
     BackLeft,
@@ -189,6 +196,7 @@ fn window_title_role(wl_surface: &WlSurface) -> ShellRole {
                     ("phone-shell:hud-wide", _) | (_, "phone-shell:hud-wide") => ShellRole::HudWide,
                     ("phone-shell:preview", _) | (_, "phone-shell:preview") => ShellRole::Preview,
                     ("phone-shell:banner", _) | (_, "phone-shell:banner") => ShellRole::Banner,
+                    ("phone-shell:toast", _) | (_, "phone-shell:toast") => ShellRole::Toast,
                     ("phone-shell:switcher", _) | (_, "phone-shell:switcher") => ShellRole::Switcher,
                     ("phone-shell:back-l", _) | (_, "phone-shell:back-l") => ShellRole::BackLeft,
                     ("phone-shell:back-r", _) | (_, "phone-shell:back-r") => ShellRole::BackRight,
@@ -664,6 +672,10 @@ impl AppState {
             ShellRole::Preview => (
                 (SHELL_PREVIEW_MARGIN, h - SHELL_NAV_BAR_H - SHELL_PREVIEW_MARGIN - SHELL_PREVIEW_H),
                 (SHELL_PREVIEW_W, SHELL_PREVIEW_H),
+            ),
+            ShellRole::Toast => (
+                ((w - SHELL_TOAST_W.min(w)) / 2, h - SHELL_NAV_BAR_H - SHELL_TOAST_BOTTOM - SHELL_TOAST_H),
+                (SHELL_TOAST_W.min(w), SHELL_TOAST_H),
             ),
             ShellRole::App => ((0, status_h), (w, app_h)),
             ShellRole::Stray => ((0, h), (1, 1)),

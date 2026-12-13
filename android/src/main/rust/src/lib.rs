@@ -110,6 +110,8 @@ fn android_main(app: AndroidApp) {
     let mut monitor_attached: Option<(usize, i32, i32)> = None;
     let mut monitor_applied = 0u64;
     desktop::spawn_watcher();
+    // Android's status bar (toasts…) while SystemUI is left out
+    hardware_bridge::statusbar::spawn();
 
     // Event-driven loop: a watcher thread wakes ALooper when Wayland fds become readable,
     // the bridge wakes it for WM commands, and Android wakes it for input. We only render

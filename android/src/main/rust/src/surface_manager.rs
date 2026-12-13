@@ -590,7 +590,7 @@ impl SurfaceManager {
 
         // 8. Volume HUD above everything (apps, shade, keyboard)
         for w in state.space.elements() {
-            if matches!(window_shell_role(w), ShellRole::Hud | ShellRole::HudWide | ShellRole::Preview | ShellRole::Banner) {
+            if matches!(window_shell_role(w), ShellRole::Hud | ShellRole::HudWide | ShellRole::Preview | ShellRole::Banner | ShellRole::Toast) {
                 Self::push_window_with_popups(state, w, &mut surfaces);
             }
         }

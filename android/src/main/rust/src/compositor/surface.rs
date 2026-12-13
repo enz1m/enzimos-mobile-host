@@ -28,7 +28,14 @@ impl CompositorHandler for AppState {
             root = parent;
         }
         let is_popup = self.popup_manager.find_popup(surface).is_some();
+        // (an overlay drawn above everything, the toast's first frame too: it isn't among the last
+        // frame's surfaces yet, and waited for an unrelated redraw to appear)
+        let overlay = self.space.elements().any(|w| {
+            matches!(window_shell_role(w), ShellRole::Toast | ShellRole::Hud | ShellRole::HudWide | ShellRole::Preview | ShellRole::Banner)
+                && w.wl_surface().is_some_and(|s| *s == root)
+        });
         let visible = is_popup
+            || overlay
             || self.visible_roots.is_empty()
             || self.visible_roots.contains(&root.id());
         let now = std::time::Instant::now();
