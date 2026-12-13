@@ -84,6 +84,8 @@
         android:supportsRtl="true"
         android:theme="@style/FullscreenTheme">
 
+        <activity android:name=".ProjectionConsent" android:exported="true"
+            android:excludeFromRecents="true" android:theme="@android:style/Theme.Translucent.NoTitleBar" />
         <activity
             android:name=".CompositorActivity"
             android:exported="true"

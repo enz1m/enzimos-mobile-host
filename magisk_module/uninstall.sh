@@ -25,7 +25,7 @@ settings delete secure fingerprint_keyguard_enabled 2>/dev/null || true
 device_config delete privacy camera_mic_icons_enabled 2>/dev/null || true
 device_config delete privacy location_indicators_enabled 2>/dev/null || true
 # the overlays the shell made: Android's transient bars and SystemUI's privacy dot as they were
-for ov in EnzClearTransientBars EnzNoPrivacyDot EnzClearPrivacyDot EnzClearPrivacyDotLocation; do
+for ov in EnzProjection EnzClearTransientBars EnzNoPrivacyDot EnzClearPrivacyDot EnzClearPrivacyDotLocation; do
     cmd overlay fabricate --unregister com.android.shell:$ov 2>/dev/null \
         || cmd overlay disable --user 0 com.android.shell:$ov 2>/dev/null || true
 done

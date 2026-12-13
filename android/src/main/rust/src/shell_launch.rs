@@ -153,6 +153,15 @@ overlay() {
   cmd overlay enable --user 0 $ov >/dev/null 2>&1
   echo "$(date '+%T') shell launch: overlay $1 on" >> /data/local/tmp/enzui-boot.log
 }
+# Use the system dialogs again when the module leaves SystemUI installed.
+consent_overlay() {
+  if pm path com.android.systemui 2>/dev/null | grep -q "^package:"; then
+    cmd overlay disable --user 0 com.android.shell:$1 >/dev/null 2>&1
+  else
+    overlay $1 android android:string/$2 string dev.enzim.mobile/.$3
+  fi
+}
+consent_overlay EnzProjection config_mediaProjectionPermissionDialogComponent ProjectionConsent
 overlay EnzClearTransientBars android android:color/system_bar_background_semi_transparent 0x1c 0x00000000
 # Android's own lock screen (locked under the shell's) doesn't listen for fingerprints: its requests
 # and the shell's (EnzFingerprintRoot) took the sensor from each other, and a finger on an
