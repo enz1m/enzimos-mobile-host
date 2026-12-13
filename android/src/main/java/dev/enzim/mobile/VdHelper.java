@@ -151,6 +151,7 @@ public final class VdHelper {
         VirtualDisplay vd = createDisplay("enzUI-android-" + slot, w, h, dpi, surface);
         int id = vd.getDisplay().getDisplayId();
         imeOnDisplay(id);
+        DisplayTasks.watch(id, component);
         Runtime.getRuntime().exec(new String[]{"am", "start", "--display", String.valueOf(id), "-n", component}).waitFor();
         System.out.println("ready " + id);
         System.out.flush();

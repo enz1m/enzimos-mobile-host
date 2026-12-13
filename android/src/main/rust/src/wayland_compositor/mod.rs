@@ -393,6 +393,15 @@ impl WaylandCompositor {
                     self.state.android_hide_pending = self.state.android_visible;
                     self.android_release_touch();
                 }
+                WmCommand::AndroidEmpty { display } => {
+                    // A late event from a replaced helper must not close the new app.
+                    if self.state.android.as_ref().is_some_and(|s| s.on_display(display)) {
+                        self.android_stop();
+                        hardware_bridge::send_gesture("android_closed");
+                    } else if let Some(slot) = self.state.android_bg.iter().find(|s| s.on_display(display)).map(|s| s.slot) {
+                        self.state.android_stop_bg(slot);
+                    }
+                }
                 WmCommand::AndroidStop => {
                     // (desktop mode: no phone Home is drawn to wait for)
                     if self.state.android_visible() && !self.state.desktop_active {

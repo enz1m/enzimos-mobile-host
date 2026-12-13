@@ -214,6 +214,7 @@ pub enum WmCommand {
     AndroidShare { package: String, request: String },
     /// Close the Android app (its virtual display goes away)
     AndroidStop,
+    AndroidEmpty { display: i32 },
     /// Android key (KEYCODE_*) to the app, e.g. 4 = Back
     AndroidKey(i32),
 }

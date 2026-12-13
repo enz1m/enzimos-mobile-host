@@ -189,6 +189,8 @@ impl Session {
                     if let Some(id) = line.strip_prefix("ready ").and_then(|n| n.trim().parse::<i32>().ok()) {
                         disp.store(id, std::sync::atomic::Ordering::Release);
                         on_ready(comp.split('/').next().unwrap_or(""), id);
+                    } else if let Some(display) = line.strip_prefix("empty ").and_then(|n| n.parse::<i32>().ok()) {
+                        let _ = crate::hardware_bridge::wm_send(crate::hardware_bridge::WmCommand::AndroidEmpty { display });
                     }
                 }
             });
@@ -201,6 +203,10 @@ impl Session {
     /// The renderer's snapshot id of its texture
     pub fn gid(&self) -> u32 {
         gid(self.slot)
+    }
+
+    pub fn on_display(&self, id: i32) -> bool {
+        self.display.load(std::sync::atomic::Ordering::Acquire) == id
     }
 
     pub fn package(&self) -> &str {

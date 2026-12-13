@@ -333,7 +333,7 @@ pub fn wake_main() {
     }
 }
 
-fn wm_send(cmd: WmCommand) -> Result<(), crossbeam_channel::SendError<WmCommand>> {
+pub(crate) fn wm_send(cmd: WmCommand) -> Result<(), crossbeam_channel::SendError<WmCommand>> {
     let r = wm_channel().0.send(cmd);
     wake_main();
     r
