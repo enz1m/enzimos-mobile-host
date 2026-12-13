@@ -80,6 +80,9 @@ pub(crate) fn spawn() {
                         });
                         send(&msg);
                     }
+                    Some(event @ ("power" | "powerhide" | "shutdown" | "restarting")) => {
+                        send(&serde_json::json!({"type":"android_prompt", "event":event}));
+                    }
                     Some("sim") => {
                         let fields: Vec<_> = line.split_whitespace().skip(1).filter_map(|s| s.parse::<i32>().ok()).collect();
                         if let [slot, sub, mode, attempts] = fields.as_slice() {

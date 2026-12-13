@@ -66,6 +66,7 @@ public final class EnzStatusBarRoot {
             emit("error no registerStatusBar");
             return;
         }
+        bar.service = service;
         register.invoke(service, barClass.cast(asBar));
         emit("ready");
         sim.watch();
@@ -109,6 +110,8 @@ public final class EnzStatusBarRoot {
     private static final class Bar extends Binder {
         private final Map<Integer, Method> byCode = new HashMap<>();
         private final Map<String, Object[]> toasts = new HashMap<>();
+        private Object service;
+        private volatile boolean powerOpen;
         private int nextToast = 1;
         /** The prompt on screen: its receiver, request, operation (the app's challenge), user,
          * whether a match needs confirming, its sensor; null when none */
@@ -157,6 +160,16 @@ public final class EnzStatusBarRoot {
 
         private void handle(String name, Object[] a) throws Exception {
             switch (name) {
+                case "showOrHideGlobalActionsMenu":
+                    if (powerOpen) { emit("powerhide"); break; }
+                    // fall through
+                case "showGlobalActionsMenu":
+                    powerOpen = true;
+                    emit("power");
+                    break;
+                case "showShutdownUi":
+                    emit(Boolean.TRUE.equals(a[0]) ? "restarting" : "shutdown");
+                    break;
                 case "showToast": {
                     // (uid, package, token, text, window token, duration, callback, display)
                     String pkg = (String) a[1];
@@ -275,6 +288,19 @@ public final class EnzStatusBarRoot {
         /** The shell's answer to the prompt (stdin) */
         void answer(String line) throws Exception {
             String[] f = line.split(" ");
+            if (f[0].equals("power")) {
+                if (!powerOpen || f.length != 2) return;
+                if (f[1].equals("shown")) {
+                    service.getClass().getMethod("onGlobalActionsShown").invoke(service);
+                } else {
+                    powerOpen = false;
+                    service.getClass().getMethod("onGlobalActionsHidden").invoke(service);
+                    if (f[1].equals("off")) service.getClass().getMethod("shutdown").invoke(service);
+                    if (f[1].equals("restart")) service.getClass().getMethod("reboot", boolean.class, String.class)
+                            .invoke(service, false, "userrequested");
+                }
+                return;
+            }
             // (the kind of answer only: never a PIN's digits)
             if (!f[0].equals("touch")) System.err.println("statusbar: answer " + f[0] + (promptReceiver == null ? " (no prompt)" : ""));
             Object r;
