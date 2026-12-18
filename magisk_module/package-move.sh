@@ -8,7 +8,7 @@
 #   package-move.sh restore-ce  the settings kept in credential storage, after the first unlock
 #
 # An update stages before the restart that swaps the system copies (enzui-update, the installer):
-# Android deletes a package's data when its last copy goes. Accounts of type org.enzim.dav stay: the
+# Android deletes a package's data when its last copy goes. Accounts of type dev.enzim.dav stay: the
 # new app is their authenticator too.
 OLD=com.example.compositorapp
 NEW=dev.enzim.mobile

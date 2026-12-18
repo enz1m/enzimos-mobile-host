@@ -154,20 +154,24 @@ impl WaylandCompositor {
                             .unwrap_or_default();
                         let navigates = [
                             "firefox", "chromium", "chrome", "epiphany", "dolphin", "okular", "evince",
-                            "nautilus", "org.gnome.software", "yelp", "gnome-control-center", "enzui-settings",
-                            "enzui-clock",
-                            // enzim apps (Files, Music, Photos, Task Manager, …): their phone layout
-                            // has pages, and Alt+Left is its Back
-                            "io.github.enzui.", "io.github.enz1m.", "io.enz.", "enz-messages", "enz-photos",
-                            // Photos' own Wayland app id; the enzim Browser (Alt+Left is its Back)
-                            "org.enzimos.", "org.enzim.",
+                            "nautilus", "org.gnome.software", "yelp", "gnome-control-center",
+                            // enzim apps (Files, Music, Photos, Task Manager, the Browser, …) and the
+                            // built-in Settings and Clock: their phone layout has pages, and Alt+Left
+                            // is its Back
+                            "dev.enzim.", "enzim-",
                         ]
                         .iter()
                         .any(|t| app_id.contains(t))
+                            // the other built-in apps have no pages: Back goes Home
+                            && ![
+                                "dev.enzim.phone", "dev.enzim.recorder", "dev.enzim.reminders",
+                                "dev.enzim.passwords",
+                            ]
+                            .contains(&app_id.as_str())
                             // a terminal takes Alt+Left as a key (word left in the shell), and its
                             // cursor redraws: Back would never leave it. It has no pages: Back
                             // goes Home (after the keyboard)
-                            && !app_id.contains("io.github.enzui.terminal");
+                            && !app_id.contains("dev.enzim.terminal");
                         if self.state.has_osk_mapped() {
                             log::info!("WM: Back -> close keyboard");
                             hardware_bridge::send_gesture("osk_hide");

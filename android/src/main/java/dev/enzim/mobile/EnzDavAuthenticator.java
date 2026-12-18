@@ -11,7 +11,7 @@ import android.os.Bundle;
 import android.os.IBinder;
 
 /**
- * The account type synced contacts and calendars belong to (org.enzim.dav, EnzDav). Accounts are
+ * The account type synced contacts and calendars belong to (dev.enzim.dav, EnzDav). Accounts are
  * added and removed by the shell's Settings → Accounts only: there is nothing to sign in to
  * here (the server's password stays in the Linux keyring), so every request is declined.
  */

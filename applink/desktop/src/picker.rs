@@ -1,5 +1,5 @@
 //! The picker: pair with the phone once, then its apps as a grid; a click opens the app in its
-//! own window (another process: `enz-applink --open …`).
+//! own window (another process: `enzim-applink --open …`).
 
 use enzui_core::theme_file::integration::{ThemeEvent, ThemeIntegration};
 use enzui_widgets::app_shell::{ShellLayout, enz_app_shell};

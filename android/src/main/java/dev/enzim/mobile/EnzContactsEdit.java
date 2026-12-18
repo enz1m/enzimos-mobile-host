@@ -21,7 +21,7 @@ import org.json.JSONObject;
 import java.util.ArrayList;
 
 /**
- * Address book editing for the phone services (org.enzim.Phone1.Contacts). New contacts go to
+ * Address book editing for the phone services (dev.enzim.Phone1.Contacts). New contacts go to
  * the phone's local address book (no account), like a stock dialer's "save to phone".
  *
  *   contacts.entries            [{id, name, number, label}] (id = the contact's raw contact)

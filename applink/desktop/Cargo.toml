@@ -1,5 +1,5 @@
 [package]
-name = "enz-applink"
+name = "enzim-applink"
 version = "0.1.0"
 edition = "2024"
 publish = false
@@ -7,15 +7,15 @@ license = "MIT"
 description = "App Link: your phone's Android apps in windows on this PC (enzUI)"
 
 [[bin]]
-name = "enz-applink"
+name = "enzim-applink"
 path = "src/main.rs"
 
 [dependencies]
-iced = { git = "https://github.com/enz1m/enzim-iced.git", rev = "0832a95be1c9686a7af490ab1091804b44368777", default-features = false, features = ["wgpu", "tiny-skia", "crisp", "web-colors", "thread-pool", "linux-theme-detection", "wayland", "wayland-dlopen", "wayland-decorations", "svg", "a11y", "tokio", "image"] }
-enzui-core = { git = "https://github.com/enz1m/enzui.git", rev = "ae578d3af9d840535ba66ea2d58da392c70ba4b4", features = ["accesskit"] }
-enzui-theme = { git = "https://github.com/enz1m/enzui.git", rev = "ae578d3af9d840535ba66ea2d58da392c70ba4b4" }
-enzui-widgets = { git = "https://github.com/enz1m/enzui.git", rev = "ae578d3af9d840535ba66ea2d58da392c70ba4b4", features = ["application-dbus"] }
-enzui-external-image = { git = "https://github.com/enz1m/enzui.git", rev = "ae578d3af9d840535ba66ea2d58da392c70ba4b4" }
+iced = { git = "https://github.com/enz1m/enzim-iced.git", rev = "f1193451608079188e5c6a42cce75bb8691f8118", default-features = false, features = ["wgpu", "tiny-skia", "crisp", "web-colors", "thread-pool", "linux-theme-detection", "wayland", "wayland-dlopen", "wayland-decorations", "svg", "a11y", "tokio", "image"] }
+enzui-core = { git = "https://github.com/enz1m/enzui.git", rev = "b50af6445029a4d2d855f4153a29f77293572820", features = ["accesskit"] }
+enzui-theme = { git = "https://github.com/enz1m/enzui.git", rev = "b50af6445029a4d2d855f4153a29f77293572820" }
+enzui-widgets = { git = "https://github.com/enz1m/enzui.git", rev = "b50af6445029a4d2d855f4153a29f77293572820", features = ["application-dbus"] }
+enzui-external-image = { git = "https://github.com/enz1m/enzui.git", rev = "b50af6445029a4d2d855f4153a29f77293572820" }
 gstreamer = "0.24"
 gstreamer-app = { version = "0.24", features = ["v1_24"] }
 gstreamer-video = "0.24"

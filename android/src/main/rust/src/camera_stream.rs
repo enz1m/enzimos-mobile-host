@@ -1,4 +1,4 @@
-//! Live camera frames for Linux apps (org.enzim.Phone1.Camera.OpenStream).
+//! Live camera frames for Linux apps (dev.enzim.Phone1.Camera.OpenStream).
 //!
 //! `camera.sock` next to the bridge socket (the chroot sees /androidcache/camera.sock). A client
 //! (enzim-phoned, which then hands the connected socket to the app) sends one JSON line —

@@ -9,7 +9,7 @@ phone's hardware encoder, decoded with VA-API on the PC when available.
 
 1. Phone: Settings → Connected Devices → App Link → turn on "Apps on your computer". The page
    shows the phone's address and a pairing code ("New code" makes another and unpairs every PC).
-2. PC: `tools/applink/install.sh` once (builds the enzUI app in `desktop/`, puts `enz-applink` in
+2. PC: `tools/applink/install.sh` once (builds the enzUI app in `desktop/`, puts `enzim-applink` in
    `~/.local/bin` and "App Link" in the app menu), then open App Link. It finds the phone on the
    network; type the pairing code once.
 3. Click an app. In its window:
@@ -18,12 +18,12 @@ phone's hardware encoder, decoded with VA-API on the PC when available.
    - Ctrl+= / Ctrl+- / Ctrl+0 (or the title bar's zoom buttons): the app's UI bigger / smaller /
      back (remembered per app); the title bar's ← is Back
    - F11 (or the title bar button): full screen. Closing the window closes the app on the phone.
-   - `enz-applink --open Calculator` opens an app directly (label or package/activity).
+   - `enzim-applink --open Calculator` opens an app directly (label or package/activity).
 
 The PC app is an enzUI app (`desktop/`, Rust; built against the enzUI / iced forks in `../forks`).
 Video: with VA-API (`gst-plugin-va`) frames stay on the GPU (vah264dec → vapostproc → a DMA-BUF the
 window samples in place through enzui-external-image); otherwise `avdec_h264` (`gst-libav`) on the
-CPU. Settings: `~/.config/enz-applink.json`.
+CPU. Settings: `~/.config/enzim-applink.json`.
 
 ## How it works
 
@@ -36,7 +36,7 @@ CPU. Settings: `~/.config/enz-applink.json`.
 
 ## Test
 
-`tools/dev/applink_server.sh` (re)starts the phone side by hand. `ENZ_APPLINK_SHOT=<dir> enz-applink`
+`tools/dev/applink_server.sh` (re)starts the phone side by hand. `ENZ_APPLINK_SHOT=<dir> enzim-applink`
 (picker) or `… --open <package/activity>` (an app window) runs a short self-test and saves the
 window's own contents as raw RGBA (`<name>-<w>x<h>.rgba`; open, typed "12+30", zoomed), then quits.
 `ENZ_APPLINK_CPU=1` forces CPU decoding.

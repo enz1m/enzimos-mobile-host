@@ -35,7 +35,7 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicReference;
 
 /**
- * The camera for Linux apps' live video and recordings (org.enzim.Phone1.Camera). One camera
+ * The camera for Linux apps' live video and recordings (dev.enzim.Phone1.Camera). One camera
  * session with up to two outputs: the live stream (frames to the compositor over JNI,
  * {@link #onFrame}, which writes them to the app's socket and drops what the app can't keep up
  * with) and a recording (MediaRecorder: hardware H.264 + AAC in an MP4). An app can watch the

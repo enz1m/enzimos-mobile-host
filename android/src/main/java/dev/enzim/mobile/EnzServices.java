@@ -9,7 +9,7 @@ import org.json.JSONArray;
 import org.json.JSONObject;
 
 /**
- * Android side of the phone services layer (org.enzim.Phone, provided by enzim-phoned in the
+ * Android side of the phone services layer (dev.enzim.Phone1, provided by enzim-phoned in the
  * Linux chroot). One entry point for requests — {@link #svc(String)}, called from the
  * compositor bridge over JNI — and one way out for events — {@link #emit(JSONObject)}, relayed
  * to the "phone" topic. The bridge only passes JSON through; what Android needs to do lives in

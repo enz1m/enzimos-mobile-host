@@ -36,7 +36,7 @@ import java.util.ArrayList;
 /**
  * Contacts and calendars synced with CalDAV / CardDAV servers (the Linux service enzui-dav does the
  * syncing; this writes Android's contacts and calendar stores as their sync adapter, under an
- * account of type org.enzim.dav, so Phone, Messages and Android apps see them). Removing the
+ * account of type dev.enzim.dav, so Phone, Messages and Android apps see them). Removing the
  * account removes everything synced under it.
  *
  *   dav.accounts                                   [names], and the phone's time zone
@@ -61,7 +61,7 @@ import java.util.ArrayList;
  *           exdate, uid, reminders:[minutes before]}
  */
 final class EnzDav {
-    static final String TYPE = "org.enzim.dav";
+    static final String TYPE = "dev.enzim.dav";
 
     private EnzDav() {}
 

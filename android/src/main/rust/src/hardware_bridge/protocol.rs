@@ -632,7 +632,7 @@ pub(crate) enum BridgeCommand {
     AndroidOpenUri { package: String, uri: String },
     /// Something shared with the Android app the shell's frame is opening (`android_apps::share`)
     AndroidShare { package: String, request: String },
-    /// A Linux app opened a link an Android app takes (phone service `org.enzim.Phone1.AndroidApps`):
+    /// A Linux app opened a link an Android app takes (phone service `dev.enzim.Phone1.AndroidApps`):
     /// the shell opens that app's frame and hands the link on (`AndroidOpenUri`)
     OpenAndroidLink { component: String, uri: String },
     AndroidStop,

@@ -10,7 +10,7 @@ use serde::{Deserialize, Serialize};
 
 pub const PORT: u16 = 47870;
 
-/// `~/.config/enz-applink.json`: the paired phone and per-app UI zoom
+/// `~/.config/enzim-applink.json`: the paired phone and per-app UI zoom
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct Config {
     #[serde(default)]
@@ -24,12 +24,18 @@ pub struct Config {
 }
 
 fn config_path() -> std::path::PathBuf {
-    dirs::config_dir().unwrap_or_else(|| ".".into()).join("enz-applink.json")
+    dirs::config_dir().unwrap_or_else(|| ".".into()).join("enzim-applink.json")
 }
 
 impl Config {
     pub fn load() -> Self {
-        std::fs::read_to_string(config_path()).ok().and_then(|s| serde_json::from_str(&s).ok()).unwrap_or_default()
+        // (the file's name before the app took its enzim- name, until it is saved again)
+        let old = dirs::config_dir().unwrap_or_else(|| ".".into()).join("enz-applink.json");
+        std::fs::read_to_string(config_path())
+            .or_else(|_| std::fs::read_to_string(old))
+            .ok()
+            .and_then(|s| serde_json::from_str(&s).ok())
+            .unwrap_or_default()
     }
 
     pub fn save(&self) {

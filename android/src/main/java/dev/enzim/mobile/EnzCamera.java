@@ -31,7 +31,7 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicReference;
 
 /**
- * Still photos for the phone services (org.enzim.Phone1.Camera), through Camera2, without a
+ * Still photos for the phone services (dev.enzim.Phone1.Camera), through Camera2, without a
  * preview on screen: a hidden low-resolution preview runs ~0.8 s so focus and exposure settle,
  * then one full-resolution JPEG is taken. The camera is open only for that moment.
  *
