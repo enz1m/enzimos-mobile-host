@@ -37,7 +37,7 @@ import java.util.concurrent.atomic.AtomicReference;
  *
  *   camera.list                         [{id, facing, width, height}]
  *   camera.take {id}                    {file}: the JPEG in the shared cache (seen by the
- *                                       chroot as /androidcache/camera/…; enzim-phoned moves
+ *                                       chroot as /androidcache/camera/…; enzimos-phoned moves
  *                                       it where the app asked)
  */
 final class EnzCamera {
@@ -220,7 +220,7 @@ final class EnzCamera {
         File dir = new File(EnzShared.dir(c), "camera");
         //noinspection ResultOfMethodCallIgnored
         dir.mkdirs();
-        // only the newest few stay here (enzim-phoned moves them out)
+        // only the newest few stay here (enzimos-phoned moves them out)
         File[] old = dir.listFiles();
         if (old != null) {
             Arrays.sort(old, (a, b) -> Long.compare(a.lastModified(), b.lastModified()));

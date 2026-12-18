@@ -369,7 +369,7 @@ final class EnzAppCalls {
             PowerManager pm = c.getSystemService(PowerManager.class);
             @SuppressWarnings("deprecation")
             int flags = PowerManager.SCREEN_BRIGHT_WAKE_LOCK | PowerManager.ACQUIRE_CAUSES_WAKEUP;
-            sWake = pm.newWakeLock(flags, "enzui:AppCallWake");
+            sWake = pm.newWakeLock(flags, "enzimos:AppCallWake");
             sWake.acquire(60_000L);
             front(c);
             // Android starts the app's own ringing screen (its full-screen intent) on its display

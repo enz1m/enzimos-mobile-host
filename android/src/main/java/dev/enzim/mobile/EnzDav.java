@@ -34,7 +34,7 @@ import org.json.JSONObject;
 import java.util.ArrayList;
 
 /**
- * Contacts and calendars synced with CalDAV / CardDAV servers (the Linux service enzui-dav does the
+ * Contacts and calendars synced with CalDAV / CardDAV servers (the Linux service enzimos-dav does the
  * syncing; this writes Android's contacts and calendar stores as their sync adapter, under an
  * account of type dev.enzim.dav, so Phone, Messages and Android apps see them). Removing the
  * account removes everything synced under it.

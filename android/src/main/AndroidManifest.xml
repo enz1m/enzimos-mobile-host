@@ -154,9 +154,9 @@
             android:noHistory="true"
             android:taskAffinity=""
             android:theme="@android:style/Theme.Translucent.NoTitleBar">
-            <!-- Android's share menu: "enzUI" opens the shell's share sheet with what was shared
+            <!-- Android's share menu: "enzimOS" opens the shell's share sheet with what was shared
                  (contacts to text it to, the Linux apps that take it) -->
-            <intent-filter android:label="enzUI">
+            <intent-filter android:label="enzimOS">
                 <action android:name="android.intent.action.SEND" />
                 <action android:name="android.intent.action.SEND_MULTIPLE" />
                 <category android:name="android.intent.category.DEFAULT" />

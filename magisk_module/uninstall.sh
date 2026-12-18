@@ -5,7 +5,7 @@ MODDIR=${0%/*}
 for r in /data/enzui/rootfs /data/local/tmp/chrootarch; do
     [ -f "$MODDIR/unlink-storage.sh" ] && sh "$MODDIR/unlink-storage.sh" "$r"
 done
-# Cleanly restore the stock LineageOS apps if enzUI Mobile OS module is removed (Phone and Messaging
+# Cleanly restore the stock LineageOS apps if enzimOS Mobile module is removed (Phone and Messaging
 # before their roles go back to them below)
 for pkg in com.android.launcher3 org.lineageos.jelly org.lineageos.eleven org.lineageos.twelve \
            org.lineageos.glimpse com.android.contacts com.android.deskclock com.android.calculator2 \

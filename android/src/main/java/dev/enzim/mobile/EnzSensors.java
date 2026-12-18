@@ -18,7 +18,7 @@ import java.util.Map;
 
 /**
  * Motion and environment sensors for the phone services (dev.enzim.Phone1.Sensors). A sensor
- * only runs while enzim-phoned has it started for some app, at no more than the asked rate
+ * only runs while enzimos-phoned has it started for some app, at no more than the asked rate
  * (readings are dropped in between, here, so the bridge never carries more than needed).
  * Everything pauses while the screen is off and resumes when it comes back.
  *

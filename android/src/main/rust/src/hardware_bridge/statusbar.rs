@@ -71,7 +71,7 @@ pub(crate) fn spawn() {
             continue;
         };
         let Some(mut child) = crate::su::spawn_piped(&format!(
-            "CLASSPATH={apk} exec app_process /system/bin dev.enzim.mobile.RootServices 2>>/data/local/tmp/enzui-statusbar.log"
+            "CLASSPATH={apk} exec app_process /system/bin dev.enzim.mobile.RootServices 2>>/data/local/tmp/enzimos-statusbar.log"
         )) else {
             std::thread::sleep(Duration::from_secs(10));
             continue;

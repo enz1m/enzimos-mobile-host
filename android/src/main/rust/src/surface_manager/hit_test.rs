@@ -155,7 +155,7 @@ impl SurfaceManager {
                 }
             }
         }
-        // 1. wlr Overlay + phone-shell:osk / shade / drawer (only when open!)
+        // 1. wlr Overlay + dev.enzim.MobileShell:osk / shade / drawer (only when open!)
         if let Some(hit) = Self::hit_test_layer(state, Layer::Overlay, x, y) {
             return Some(hit);
         }
@@ -196,7 +196,7 @@ impl SurfaceManager {
             }
         }
 
-        // 2. wlr Top + phone-shell:status-bar / nav-bar
+        // 2. wlr Top + dev.enzim.MobileShell:status-bar / nav-bar
         if let Some(hit) = Self::hit_test_layer(state, Layer::Top, x, y) {
             return Some(hit);
         }
@@ -226,7 +226,7 @@ impl SurfaceManager {
             }
         }
 
-        // 4. phone-shell:home
+        // 4. dev.enzim.MobileShell:home
         for w in state.space.elements().rev() {
             if window_shell_role(w) == ShellRole::Home {
                 if let Some(hit) = Self::hit_test_window(state, w, x, y) {

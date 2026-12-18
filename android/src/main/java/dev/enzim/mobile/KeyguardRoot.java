@@ -71,7 +71,7 @@ final class KeyguardRoot extends Binder {
                                     show(showing);
                                     // Only reached after registerStatusBar and a real WindowManager
                                     // callback through the independent relay, including trust sync.
-                                    java.io.File pending = new java.io.File("/data/adb/enzui-systemui-pending");
+                                    java.io.File pending = new java.io.File("/data/adb/enzimos-systemui-pending");
                                     if (pending.delete()) System.err.println("status bar and keyguard registered");
                                 }
                                 break;

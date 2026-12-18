@@ -19,7 +19,7 @@ boot() {
 }
 mask=$mod/system/system_ext/priv-app/SystemUI/.replace
 overlay=$mod/system/product/overlay/EnzFramework.apk
-pending=$root/data/adb/enzui-systemui-pending
+pending=$root/data/adb/enzimos-systemui-pending
 kept() { [[ ! -e $mask && ! -e $overlay ]]; }
 test_sdk=37
 boot
@@ -32,7 +32,7 @@ boot
 [[ -e $mask && -s $overlay && -e $pending ]]
 boot
 kept
-grep -q 'fallback: previous' "$root/data/local/tmp/enzui-boot.log"
+grep -q 'fallback: previous' "$root/data/local/tmp/enzimos-boot.log"
 boot
 kept
 rm "$pending"
@@ -45,7 +45,7 @@ for test_sdk in 35 36 38 ''; do
     [[ ! -e $pending ]]
 done
 test_sdk=37
-touch "$root/data/adb/enzui-systemui-on"
+touch "$root/data/adb/enzimos-systemui-on"
 boot
 kept
 echo "SystemUI boot tests passed"

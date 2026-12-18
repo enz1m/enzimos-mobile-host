@@ -13,7 +13,7 @@ import org.json.JSONArray;
 import org.json.JSONObject;
 
 /**
- * Event-driven Android NotificationListenerService for enzUI Mobile OS.
+ * Event-driven Android NotificationListenerService for enzimOS Mobile.
  *
  * Replaces periodic `dumpsys notification` polling with 0%-idle-CPU live callbacks,
  * resolves human-readable app labels via PackageManager, and supports real

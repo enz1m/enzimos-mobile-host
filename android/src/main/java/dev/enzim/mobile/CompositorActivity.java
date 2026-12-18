@@ -63,7 +63,7 @@ public class CompositorActivity extends NativeActivity {
     );
     private static native void onNotificationsJsonUpdated(String json);
     private static native void onShellGesture(String gesture);
-    /** Phone services event (EnzServices) for enzim-phoned */
+    /** Phone services event (EnzServices) for enzimos-phoned */
     private static native void onServiceEvent(String json);
 
     /** Relay a phone services event (see EnzServices.emit) */
@@ -741,7 +741,7 @@ public class CompositorActivity extends NativeActivity {
             if (on && sAppLinkLock == null) {
                 android.net.wifi.WifiManager wm = (android.net.wifi.WifiManager)
                         act.getApplicationContext().getSystemService(Context.WIFI_SERVICE);
-                sAppLinkLock = wm.createMulticastLock("enzUI-applink");
+                sAppLinkLock = wm.createMulticastLock("enzimos-applink");
                 sAppLinkLock.setReferenceCounted(false);
                 sAppLinkLock.acquire();
             } else if (!on && sAppLinkLock != null) {
@@ -901,12 +901,12 @@ public class CompositorActivity extends NativeActivity {
                 String action = intent.getAction();
                 if (Intent.ACTION_SCREEN_OFF.equals(action)) {
                     cancelBiometricAuth();
-                    Log.i(TAG, "Screen OFF -> locking enzUI Lockscreen");
+                    Log.i(TAG, "Screen OFF -> locking the lock screen");
                     // Keep Android's status bar hidden through the next wake (see onPause)
                     setAndroidStatusBarLocked(true);
                     try { onScreenLocked(); } catch (Throwable ignored) {}
                 } else if (Intent.ACTION_SCREEN_ON.equals(action)) {
-                    Log.i(TAG, "Screen ON -> waking enzUI Lockscreen / biometrics");
+                    Log.i(TAG, "Screen ON -> waking the lock screen / biometrics");
                     try { onScreenWoke(); } catch (Throwable ignored) {}
                     dismissInsecureKeyguard();
                 } else {
@@ -968,7 +968,7 @@ public class CompositorActivity extends NativeActivity {
                     android.content.ClipboardManager cm =
                             (android.content.ClipboardManager) getSystemService(Context.CLIPBOARD_SERVICE);
                     if (t != null && cm != null) {
-                        cm.setPrimaryClip(android.content.ClipData.newPlainText("enzUI dev", t));
+                        cm.setPrimaryClip(android.content.ClipData.newPlainText("enzimOS dev", t));
                     }
                 }
             };
@@ -1203,7 +1203,7 @@ public class CompositorActivity extends NativeActivity {
                 long now = System.currentTimeMillis();
                 if (sbVis && !lastStatusBarVisible && (now - lastResumeMs > 1200) && (now - lastTopPullMs > 450)) {
                     lastTopPullMs = now;
-                    Log.i(TAG, "Android transient status bar triggered -> opening enzUI Control Center");
+                    Log.i(TAG, "Android transient status bar triggered -> opening the Control Center");
                     onTopEdgePull();
                 }
                 if (sbVis || navVis) {

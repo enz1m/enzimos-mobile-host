@@ -27,11 +27,11 @@ import java.util.Map;
 import java.util.WeakHashMap;
 
 /**
- * Native Telecom InCallService for enzUI Mobile Shell.
+ * Native Telecom InCallService for enzimOS Mobile Shell.
  *
  * When set as default dialer (or privileged system dialer on the custom LineageOS ROM),
  * Android Telecom binds this service directly on incoming/outgoing calls — even from deep sleep —
- * waking CompositorActivity above the Lockscreen so phone-shell renders our enzUI Call Screen.
+ * waking CompositorActivity above the Lockscreen so enzimos-mobile renders our enzUI Call Screen.
  *
  * Non-destructive on stock Android: Android only binds this service if explicitly selected
  * as the default Phone app.
@@ -124,7 +124,7 @@ public class EnzInCallService extends InCallService {
                 releaseRingWakeLock();
                 @SuppressWarnings("deprecation")
                 int flags = PowerManager.SCREEN_BRIGHT_WAKE_LOCK | PowerManager.ACQUIRE_CAUSES_WAKEUP;
-                mRingWakeLock = pm.newWakeLock(flags, "enzui:IncomingCallWake");
+                mRingWakeLock = pm.newWakeLock(flags, "enzimos:IncomingCallWake");
                 // Held while it rings (released on answer / end), bounded in case
                 mRingWakeLock.acquire(90_000L);
             }
@@ -154,7 +154,7 @@ public class EnzInCallService extends InCallService {
                 if (pm != null && pm.isWakeLockLevelSupported(PowerManager.PROXIMITY_SCREEN_OFF_WAKE_LOCK)) {
                     mProximityWakeLock = pm.newWakeLock(
                         PowerManager.PROXIMITY_SCREEN_OFF_WAKE_LOCK,
-                        "enzui:CallProximity"
+                        "enzimos:CallProximity"
                     );
                 }
             }

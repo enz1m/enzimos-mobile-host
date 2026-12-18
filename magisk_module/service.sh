@@ -1,10 +1,10 @@
 #!/system/bin/sh
-# enzUI Mobile OS early-boot service (Magisk / KernelSU universal module)
+# enzimOS Mobile early-boot service (Magisk / KernelSU universal module)
 
 MODDIR=${0%/*}
-LOG=/data/local/tmp/enzui-boot.log
+LOG=/data/local/tmp/enzimos-boot.log
 exec >>"$LOG" 2>&1
-echo "=== enzUI Mobile OS boot: $(date) ==="
+echo "=== enzimOS Mobile boot: $(date) ==="
 
 # Root for CompositorApp (it starts the Linux side), before it asks: granted here at every boot, as
 # soon as the package manager answers (before the app starts as the home screen). The installer
@@ -33,7 +33,7 @@ sleep 2
 # Restrict repair to the stock APK and leave user and policy decisions intact.
 # Wait for boot completion so the runtime permission state is visible. A
 # module upgrade can also replace the directory containing the old mask.
-if [ -e "$MODDIR/.restore-systemui" ] || [ -e /data/adb/enzui-systemui-pending ]; then
+if [ -e "$MODDIR/.restore-systemui" ] || [ -e /data/adb/enzimos-systemui-pending ]; then
     echo "SystemUI recovery: checking returning package"
     case "$(pm path --user 0 com.android.systemui | head -n 1)" in
         package:/system/priv-app/SystemUI/SystemUI.apk|package:/system_ext/priv-app/SystemUI/SystemUI.apk|package:/product/priv-app/SystemUI/SystemUI.apk)
@@ -67,7 +67,7 @@ fi
 # enzUI: it replaces the boot image, and with it the Magisk root enzUI runs on. Once per phone (the
 # marker): turned back on by hand (`pm enable org.lineageos.updater`) it stays on. A ROM without that
 # updater marks it done; a failure changes nothing and is tried again at the next boot
-UPD_MARK=/data/adb/enzui-android-updates-off
+UPD_MARK=/data/adb/enzimos-android-updates-off
 if [ ! -e $UPD_MARK ]; then
     if pm list packages -e 2>/dev/null | grep -qx 'package:org.lineageos.updater'; then
         pm disable-user --user 0 org.lineageos.updater >/dev/null 2>&1 \
@@ -90,7 +90,7 @@ if [ -n "$ROOTFS" ]; then
     awk -v m="$ROOTFS" '$5 == m {f = 1} END {exit !f}' /proc/self/mountinfo || mount -o rbind "$ROOTFS" "$ROOTFS"
     # and setuid works in it (Android mounts /data nosuid): bubblewrap, D-Bus's activation helper and
     # the other setuid programs of Arch Linux work as they do on a desktop (its default accounts'
-    # passwords are locked: enzui-mobile-shell)
+    # passwords are locked: enzimos-mobile-shell)
     mount -o remount,bind,suid "$ROOTFS" 2>/dev/null || true
     # /dev/fuse as on a Linux desktop (0666; Android makes it root's alone): fusermount3 opens it as
     # the user it mounts for (the document portal, which shares files with Flatpak apps). Only a
@@ -216,9 +216,9 @@ if ! grep -q "dev.enzim.mobile/files/shared/wayland-0" /proc/net/unix 2>/dev/nul
     am start -n dev.enzim.mobile/.CompositorActivity || true
 fi
 
-# phone-shell itself is started (and restarted if it exits) by CompositorActivity's supervisor
+# enzimos-mobile itself is started (and restarted if it exits) by CompositorActivity's supervisor
 # (auto_launch_phone_shell in android/src/main/rust/src/lib.rs) once the Wayland socket is up
-echo "=== enzUI Mobile OS ready ==="
+echo "=== enzimOS Mobile ready ==="
 
 # 5. Watchdog: the shell should be up within a minute and a half of boot. If the app comes up
 # without starting it (possible on the first boot after an install), the screen stays blank: the
@@ -226,10 +226,10 @@ echo "=== enzUI Mobile OS ready ==="
 (
     i=0
     while [ $i -lt 45 ]; do
-        pidof phone-shell >/dev/null && exit 0
+        pidof enzimos-mobile >/dev/null && exit 0
         sleep 2; i=$((i + 1))
     done
-    echo "$(date '+%T') watchdog: no shell after 90 s, starting the app again" >> /data/local/tmp/enzui-boot.log
+    echo "$(date '+%T') watchdog: no shell after 90 s, starting the app again" >> /data/local/tmp/enzimos-boot.log
     am force-stop dev.enzim.mobile 2>/dev/null
     sleep 1
     am start -n dev.enzim.mobile/.CompositorActivity >/dev/null 2>&1

@@ -476,7 +476,7 @@ pub fn set_privacy(list: Vec<PrivacyUse>) {
     }
 }
 
-/// Live backdrop blur strength for shell glass panels (f32 bits), set by phone-shell's
+/// Live backdrop blur strength for shell glass panels (f32 bits), set by enzimos-mobile's
 /// material setting (0 = Solid: no blur)
 static GLASS_BLUR_BITS: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0x3f80_0000);
 
@@ -806,9 +806,9 @@ pub fn start() {
                     Ok(stream) => {
                         // Only root (the shell and phoned) and this app itself may drive the bridge
                         // (Android settings, input injection, texts, calls, app installs). The
-                        // chroot's ordinary users are refused: the apps' `enzui` (uid 5900; their
-                        // namespace hides the socket too, enzui-app-launch) and the browser's
-                        // `enzweb` (docs/SECURITY.md).
+                        // chroot's ordinary users are refused: the apps' `enzimos` (uid 5900; their
+                        // namespace hides the socket too, enzimos-app-launch) and the browser's
+                        // `enzimweb` (docs/SECURITY.md).
                         let uid = peer_uid(&stream);
                         if !matches!(uid, Some(u) if u == 0 || u == unsafe { libc::getuid() }) {
                             log::warn!("Hardware bridge: refused a client with uid {uid:?}");

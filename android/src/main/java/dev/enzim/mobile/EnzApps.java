@@ -134,7 +134,7 @@ final class EnzApps {
 
     private static JSONObject pm(Context c, String pkg, String op) throws Exception {
         if (!validPackage(pkg)) return EnzServices.fail("not a package name");
-        if (pkg.equals(c.getPackageName()) || moduleDisabled(pkg)) return EnzServices.fail("this app is managed by enzUI");
+        if (pkg.equals(c.getPackageName()) || moduleDisabled(pkg)) return EnzServices.fail("this app is managed by enzimOS");
         String cmd;
         switch (op) {
             case "enable":

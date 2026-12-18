@@ -364,7 +364,7 @@ public final class AppStream {
             win.dpi = Math.max(80, Math.min(640, req.optInt("dpi", 240)));
             Encoder e0 = new Encoder(win, win.w, win.h);
             win.enc = e0;
-            win.vd = VdHelper.createDisplay("enzUI-applink", win.w, win.h, win.dpi, e0.surface);
+            win.vd = VdHelper.createDisplay("enzimos-applink", win.w, win.h, win.dpi, e0.surface);
             win.displayId = win.vd.getDisplay().getDisplayId();
             VdHelper.imeOnDisplay(win.displayId);
             Process p = Runtime.getRuntime().exec(new String[]{"am", "start", "--display",

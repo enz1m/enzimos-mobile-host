@@ -29,7 +29,7 @@ import java.util.List;
  *   mic.fifo        "Microphone"                 Android's normal processing (MIC)
  *   mic_voice.fifo  "Microphone (calls)"          echo cancelling, noise suppression, auto gain
  *   mic_raw.fifo    "Microphone (unprocessed)"    no processing (music, measuring)
- * One microphone runs at a time, only while enzim-phoned says an allowed app records
+ * One microphone runs at a time, only while enzimos-phoned says an allowed app records
  * (`mic.start {mode, targets}` / `mic.stop`); its sound goes to every target being recorded.
  */
 final class EnzMic {

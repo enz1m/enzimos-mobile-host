@@ -42,7 +42,7 @@ public class EnzOpen extends Activity {
     private static final String[][] LINKED = {
             {"Pictures/", "Pictures/"}, {"DCIM/", "DCIM/"}, {"Download/", "Downloads/"},
             {"Documents/", "Documents/"}, {"Music/", "Music/"}, {"Movies/", "Videos/"}};
-    private static final String APPS_HOME = "/home/enzui/";
+    private static final String APPS_HOME = "/home/enzimos/";
     /** The app's shared folder, as the chroot sees it */
     private static final String SHARED_IN_CHROOT = "/androidcache/";
     /** Copies kept for the Linux apps (older ones are removed) */
@@ -280,9 +280,9 @@ public class EnzOpen extends Activity {
         List<String> l = new ArrayList<>();
         l.add("BEGIN:VCALENDAR");
         l.add("VERSION:2.0");
-        l.add("PRODID:-//enzUI//Android handover//EN");
+        l.add("PRODID:-//enzimOS//Android handover//EN");
         l.add("BEGIN:VEVENT");
-        l.add("UID:" + java.util.UUID.randomUUID() + "@enzui");
+        l.add("UID:" + java.util.UUID.randomUUID() + "@enzimos");
         l.add("DTSTAMP:" + utc(System.currentTimeMillis()));
         if (allDay) {
             SimpleDateFormat day = new SimpleDateFormat("yyyyMMdd", Locale.ROOT);

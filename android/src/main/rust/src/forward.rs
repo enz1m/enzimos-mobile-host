@@ -282,7 +282,7 @@ struct Client {
 }
 
 /// Marks our own selection, so the desktop handing it back isn't taken for a new copy
-const OWN_MIME: &str = "application/x-enzui-phone-clipboard";
+const OWN_MIME: &str = "application/x-enzimos-mobile-clipboard";
 
 impl Client {
     fn id_of(&self, surface: &wl_surface::WlSurface) -> Option<u32> {

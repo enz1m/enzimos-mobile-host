@@ -28,7 +28,7 @@ import java.util.Map;
 /**
  * The phone's calendars for the Linux side (the phone services' Calendars interface, the Home
  * widget): Android's calendar store, read and written as an ordinary app, so a synced account's
- * changes are marked for its sync (enzui-dav). Also the reminders Android schedules for them
+ * changes are marked for its sync (enzimos-dav). Also the reminders Android schedules for them
  * (EVENT_REMINDER), posted as notifications.
  *
  *   calendar.list                        [{id, name, account, color, writable}]

@@ -316,7 +316,7 @@ final class EnzSounds {
             } catch (Exception ignored) {}
             if (all) {
                 sp.edit().putBoolean(DONE, true).apply();
-                Log.i(TAG, "enzUI sounds are the defaults; Android's system sounds off");
+                Log.i(TAG, "enzimOS sounds are the defaults; Android's system sounds off");
             } else {
                 Log.i(TAG, "a default sound isn't in the media store yet");
             }

@@ -15,7 +15,7 @@ import java.io.FileInputStream;
 /**
  * Linux audio → Android speaker/headphones.
  *
- * PulseAudio in the chroot (started by phone-shell) has a pipe sink writing raw PCM
+ * PulseAudio in the chroot (started by enzimos-mobile) has a pipe sink writing raw PCM
  * (s16le, 48 kHz, stereo) into a FIFO in our cache dir (/androidcache/audio.fifo in the chroot).
  * This thread reads it and plays it through an AudioTrack on the media stream, so Android's
  * media volume, the volume keys, Bluetooth and headphones routing all apply.

@@ -130,7 +130,7 @@ final class EnzLinks {
 
     private static JSONObject open(Context c, String uri, String pkg, int display) throws Exception {
         Intent i;
-        if (uri.startsWith("enzui-contact-call:") && uri.substring(19).matches("[0-9]{1,18}")) {
+        if (uri.startsWith("enzimos-contact-call:") && uri.substring(19).matches("[0-9]{1,18}")) {
             // a contact's call entry of the app (EnzCallLog.callback: calling back in WhatsApp…)
             i = EnzCallLog.entryIntent(c, Long.parseLong(uri.substring(19)));
             if (i == null) return EnzServices.fail("no such contact entry");
@@ -162,7 +162,7 @@ final class EnzLinks {
     /** Packages that open any web link (a browser takes every https address) */
     private static Set<String> browsers(PackageManager pm) {
         Set<String> out = new HashSet<>();
-        Intent probe = new Intent(Intent.ACTION_VIEW, Uri.parse("https://enzui-probe.invalid/"))
+        Intent probe = new Intent(Intent.ACTION_VIEW, Uri.parse("https://enzimos-probe.invalid/"))
                 .addCategory(Intent.CATEGORY_BROWSABLE);
         for (ResolveInfo ri : pm.queryIntentActivities(probe, PackageManager.MATCH_ALL)) {
             out.add(ri.activityInfo.packageName);

@@ -9,7 +9,7 @@ import org.json.JSONArray;
 import org.json.JSONObject;
 
 /**
- * Android side of the phone services layer (dev.enzim.Phone1, provided by enzim-phoned in the
+ * Android side of the phone services layer (dev.enzim.Phone1, provided by enzimos-phoned in the
  * Linux chroot). One entry point for requests — {@link #svc(String)}, called from the
  * compositor bridge over JNI — and one way out for events — {@link #emit(JSONObject)}, relayed
  * to the "phone" topic. The bridge only passes JSON through; what Android needs to do lives in
@@ -63,7 +63,7 @@ public final class EnzServices {
         return o;
     }
 
-    /** An event for enzim-phoned (one JSON line on the bridge's "phone" topic) */
+    /** An event for enzimos-phoned (one JSON line on the bridge's "phone" topic) */
     static void emit(JSONObject event) {
         try {
             event.put("type", "svc_event");
@@ -73,7 +73,7 @@ public final class EnzServices {
         }
     }
 
-    /** Can Android read this shared-cache file (one enzim-phoned put there)? */
+    /** Can Android read this shared-cache file (one enzimos-phoned put there)? */
     /**
      * `media.scan {paths}`: files Linux created, changed, moved or deleted in the shared storage
      * (~/Pictures, ~/Downloads, … are bind mounts of it). MediaProvider doesn't index root's writes
@@ -118,11 +118,11 @@ public final class EnzServices {
         java.io.File dir = new java.io.File(EnzShared.dir(c), "logs");
         String d = dir.getPath();
         String cmd = "rm -rf " + d + " && mkdir -p " + d
-                + " && cp /data/local/tmp/phone-shell.log " + d + "/ 2>/dev/null; cp /data/local/tmp/phone-shell.prev.log " + d + "/ 2>/dev/null;"
-                + " cp /data/local/tmp/enzui-boot.log " + d + "/ 2>/dev/null;"
+                + " && cp /data/local/tmp/enzimos-mobile.log " + d + "/ 2>/dev/null; cp /data/local/tmp/enzimos-mobile.prev.log " + d + "/ 2>/dev/null;"
+                + " cp /data/local/tmp/enzimos-boot.log " + d + "/ 2>/dev/null;"
                 + " logcat -d -t 5000 -b main,system,crash > " + d + "/logcat.txt 2>&1;"
                 + " { echo android: $(getprop ro.build.version.release) $(getprop ro.lineage.version); echo device: $(getprop ro.product.model);"
-                + " echo kernel: $(uname -r); echo selinux: $(getenforce); grep -E '^(version|versionCode)=' /data/adb/modules/enzui-mobile-os/module.prop; df -h /data; } > " + d + "/android.txt 2>&1;"
+                + " echo kernel: $(uname -r); echo selinux: $(getenforce); grep -E '^(version|versionCode)=' /data/adb/modules/enzimos-mobile/module.prop; df -h /data; } > " + d + "/android.txt 2>&1;"
                 + " chmod -R a+rX " + d;
         String[] res = EnzApps.root(cmd, 30);
         JSONObject o = ok();

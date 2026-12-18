@@ -157,7 +157,7 @@ impl InputHandler {
         let touch = state.touch.clone();
         touch.cancel(state);
         touch.frame(state);
-        // Also notify phone-shell over IPC because iced's mouse_area does not emit
+        // Also notify enzimos-mobile over IPC because iced's mouse_area does not emit
         // on_release when a Wayland touch sequence is cancelled.
         crate::hardware_bridge::send_gesture("touch_cancelled");
     }

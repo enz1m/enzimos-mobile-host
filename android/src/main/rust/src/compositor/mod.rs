@@ -64,16 +64,16 @@ use crate::hardware_bridge::WindowInfo;
 pub const SHELL_STATUS_BAR_H: i32 = 34;
 pub const SHELL_NAV_BAR_H: i32 = 36;
 pub const SHELL_OSK_H: i32 = 214;
-/// Volume HUD (right edge, above everything; must match phone-shell's hud window)
+/// Volume HUD (right edge, above everything; must match enzimos-mobile's hud window)
 pub const SHELL_HUD_W: i32 = 84;
 pub const SHELL_HUD_H: i32 = 236;
-/// The Back swipe's bubble window (must match phone-shell's BACK_BUBBLE)
+/// The Back swipe's bubble window (must match enzimos-mobile's BACK_BUBBLE)
 pub const SHELL_BACK_SIZE: i32 = 56;
 /// Its top, below the status bar
 pub const SHELL_HUD_TOP: i32 = 96;
-/// The opened-out HUD's width (must match phone-shell's HUD_WIDE_W)
+/// The opened-out HUD's width (must match enzimos-mobile's HUD_WIDE_W)
 pub const SHELL_HUD_WIDE_W: i32 = 290;
-/// Screenshot preview (bottom left above the nav bar, above everything; must match phone-shell's
+/// Screenshot preview (bottom left above the nav bar, above everything; must match enzimos-mobile's
 /// preview window)
 pub const SHELL_PREVIEW_W: i32 = 88;
 pub const SHELL_PREVIEW_H: i32 = 196;
@@ -82,9 +82,9 @@ pub const SHELL_PREVIEW_MARGIN: i32 = 12;
 pub const SHELL_TOAST_W: i32 = 340;
 pub const SHELL_TOAST_H: i32 = 72;
 pub const SHELL_TOAST_BOTTOM: i32 = 40;
-/// Notification banner (heads-up) over apps, under the status bar; must match phone-shell's
+/// Notification banner (heads-up) over apps, under the status bar; must match enzimos-mobile's
 pub const SHELL_BANNER_H: i32 = 100;
-/// Switcher label atlas geometry (must match phone-shell's labels window)
+/// Switcher label atlas geometry (must match enzimos-mobile's labels window)
 pub const SWITCHER_LABEL_W: i32 = 240;
 pub const SWITCHER_LABEL_ROW_H: i32 = 36;
 pub const SWITCHER_LABEL_ROWS: i32 = 12;
@@ -188,25 +188,28 @@ fn window_title_role(wl_surface: &WlSurface) -> ShellRole {
                 let guard = d.lock().unwrap();
                 let title = guard.title.as_deref().unwrap_or("");
                 let app_id = guard.app_id.as_deref().unwrap_or("");
-                match (title, app_id) {
-                    ("phone-shell:status-bar", _) | (_, "phone-shell:status-bar") => ShellRole::StatusBar,
-                    ("phone-shell:nav-bar", _) | (_, "phone-shell:nav-bar") => ShellRole::NavBar,
-                    ("phone-shell:home", _) | (_, "phone-shell:home") => ShellRole::Home,
-                    ("phone-shell:shade", _) | (_, "phone-shell:shade") => ShellRole::Shade,
-                    ("phone-shell:drawer", _) | (_, "phone-shell:drawer") => ShellRole::Drawer,
-                    ("phone-shell:osk", _) | (_, "phone-shell:osk") => ShellRole::Osk,
-                    ("phone-shell:hud", _) | (_, "phone-shell:hud") => ShellRole::Hud,
-                    ("phone-shell:hud-wide", _) | (_, "phone-shell:hud-wide") => ShellRole::HudWide,
-                    ("phone-shell:preview", _) | (_, "phone-shell:preview") => ShellRole::Preview,
-                    ("phone-shell:banner", _) | (_, "phone-shell:banner") => ShellRole::Banner,
-                    ("phone-shell:toast", _) | (_, "phone-shell:toast") => ShellRole::Toast,
-                    ("phone-shell:prompt", _) | (_, "phone-shell:prompt") => ShellRole::Prompt,
-                    ("phone-shell:switcher", _) | (_, "phone-shell:switcher") => ShellRole::Switcher,
-                    ("phone-shell:back-l", _) | (_, "phone-shell:back-l") => ShellRole::BackLeft,
-                    ("phone-shell:back-r", _) | (_, "phone-shell:back-r") => ShellRole::BackRight,
-                    ("phone-shell:switcher-labels", _) | (_, "phone-shell:switcher-labels") => {
-                        ShellRole::SwitcherLabels
-                    }
+                // the shell's windows: `dev.enzim.MobileShell:<part>` in the title or app id (and
+                // `phone-shell:<part>`, a shell from before that name, during the update that brings it)
+                let part = [title, app_id].into_iter().find_map(|name| {
+                    name.strip_prefix("dev.enzim.MobileShell:").or_else(|| name.strip_prefix("phone-shell:"))
+                });
+                match part.unwrap_or("") {
+                    "status-bar" => ShellRole::StatusBar,
+                    "nav-bar" => ShellRole::NavBar,
+                    "home" => ShellRole::Home,
+                    "shade" => ShellRole::Shade,
+                    "drawer" => ShellRole::Drawer,
+                    "osk" => ShellRole::Osk,
+                    "hud" => ShellRole::Hud,
+                    "hud-wide" => ShellRole::HudWide,
+                    "preview" => ShellRole::Preview,
+                    "banner" => ShellRole::Banner,
+                    "toast" => ShellRole::Toast,
+                    "prompt" => ShellRole::Prompt,
+                    "switcher" => ShellRole::Switcher,
+                    "back-l" => ShellRole::BackLeft,
+                    "back-r" => ShellRole::BackRight,
+                    "switcher-labels" => ShellRole::SwitcherLabels,
                     _ => ShellRole::App,
                 }
             })

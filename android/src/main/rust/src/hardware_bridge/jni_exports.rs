@@ -146,7 +146,7 @@ pub extern "C" fn Java_dev_enzim_mobile_CompositorActivity_onDisplayCutoutChange
 }
 
 /// JNI: a phone services event (location fix, sensor reading, call list, …) → only the
-/// "phone" topic (enzim-phoned); the bridge doesn't look inside
+/// "phone" topic (enzimos-phoned); the bridge doesn't look inside
 #[no_mangle]
 pub extern "C" fn Java_dev_enzim_mobile_CompositorActivity_onServiceEvent(
     mut env: JNIEnv,

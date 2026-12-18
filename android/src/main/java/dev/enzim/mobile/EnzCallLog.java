@@ -89,7 +89,7 @@ final class EnzCallLog {
         JSONObject o = EnzServices.ok();
         o.put("component", launch.getComponent().flattenToShortString());
         long id = callEntry(c, pkg, number, name);
-        o.put("uri", id > 0 ? "enzui-contact-call:" + id : "");
+        o.put("uri", id > 0 ? "enzimos-contact-call:" + id : "");
         return o;
     }
 
@@ -136,7 +136,7 @@ final class EnzCallLog {
         return b.toString();
     }
 
-    /** The VIEW intent for a contact's call entry (EnzLinks: "enzui-contact-call:<id>"), or null */
+    /** The VIEW intent for a contact's call entry (EnzLinks: "enzimos-contact-call:<id>"), or null */
     static Intent entryIntent(Context c, long id) {
         Uri uri = android.content.ContentUris.withAppendedId(ContactsContract.Data.CONTENT_URI, id);
         try (Cursor cur = c.getContentResolver().query(uri, new String[] {ContactsContract.Data.MIMETYPE}, null, null, null)) {

@@ -243,7 +243,7 @@ final class EnzAlarms {
             PowerManager pm = c.getSystemService(PowerManager.class);
             @SuppressWarnings("deprecation")
             int flags = PowerManager.SCREEN_BRIGHT_WAKE_LOCK | PowerManager.ACQUIRE_CAUSES_WAKEUP;
-            sWake = pm.newWakeLock(flags, "enzui:Alarm");
+            sWake = pm.newWakeLock(flags, "enzimos:Alarm");
             sWake.acquire(RING_LIMIT_MS);
         } catch (Exception e) {
             Log.w(TAG, "wake: " + e);

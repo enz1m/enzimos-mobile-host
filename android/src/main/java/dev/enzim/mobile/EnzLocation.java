@@ -14,7 +14,7 @@ import org.json.JSONObject;
 
 /**
  * Location for the phone services (dev.enzim.Phone1.Location). Android only tracks while
- * enzim-phoned has asked (an app is listening); `stop` (or no listeners) turns it off, so the
+ * enzimos-phoned has asked (an app is listening); `stop` (or no listeners) turns it off, so the
  * GPS costs nothing otherwise.
  *
  *   location.start {interval_ms, precise}   updates as "location" events

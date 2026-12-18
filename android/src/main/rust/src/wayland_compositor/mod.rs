@@ -124,7 +124,7 @@ impl WaylandCompositor {
             }
         }
 
-        // Process window-manager commands from phone-shell via android-bridge.sock
+        // Process window-manager commands from enzimos-mobile via android-bridge.sock
         for cmd in hardware_bridge::pop_wm_commands() {
             self.state.needs_redraw = true;
             match cmd {
@@ -623,7 +623,7 @@ impl WaylandCompositor {
         self.check_back_probe();
         let _ = self.display.flush_clients();
 
-        // Sync open Linux app list (MRU order) to phone-shell
+        // Sync open Linux app list (MRU order) to enzimos-mobile
         self.state.sync_mru();
         hardware_bridge::update_windows(self.state.app_window_list());
 
@@ -868,7 +868,7 @@ impl WaylandCompositor {
 
 }
 
-/// Tell phone-shell an app is about to come to the foreground so it can SIGCONT it early
+/// Tell enzimos-mobile an app is about to come to the foreground so it can SIGCONT it early
 fn thaw_hint(id: u32) {
     hardware_bridge::send_gesture(&format!("app_will_focus:{id}"));
 }

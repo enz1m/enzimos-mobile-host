@@ -1,7 +1,7 @@
 //! Live camera frames for Linux apps (dev.enzim.Phone1.Camera.OpenStream).
 //!
 //! `camera.sock` next to the bridge socket (the chroot sees /androidcache/camera.sock). A client
-//! (enzim-phoned, which then hands the connected socket to the app) sends one JSON line —
+//! (enzimos-phoned, which then hands the connected socket to the app) sends one JSON line —
 //! `{"id","width","height","fps","format"}` — and gets one JSON line back (`{"ok":true,"width",
 //! "height","format","fps"}` or an error). Then frames follow until either side closes:
 //!
@@ -41,7 +41,7 @@ pub fn start() {
                 return;
             }
         };
-        // its clients are root (enzim-phoned): no unprivileged process may watch the camera
+        // its clients are root (enzimos-phoned): no unprivileged process may watch the camera
         let _ = std::fs::set_permissions(CAMERA_SOCKET_PATH, std::fs::Permissions::from_mode(0o600));
         for conn in listener.incoming().flatten() {
             let _ = std::thread::Builder::new().name("camera-client".into()).spawn(move || serve(conn));

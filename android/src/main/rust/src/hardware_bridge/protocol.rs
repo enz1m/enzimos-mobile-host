@@ -14,7 +14,7 @@ pub struct WindowInfo {
     pub title: String,
     pub app_id: String,
     pub active: bool,
-    /// Client process id (from SO_PEERCRED) so phone-shell can freeze/thaw background apps
+    /// Client process id (from SO_PEERCRED) so enzimos-mobile can freeze/thaw background apps
     #[serde(default)]
     pub pid: i32,
     /// Shown on the desktop (desktop mode, forwarded into the nested compositor): in use, never
@@ -418,7 +418,7 @@ impl std::fmt::Debug for Secret {
 #[derive(Debug, Deserialize)]
 #[serde(tag = "cmd", rename_all = "snake_case")]
 pub(crate) enum BridgeCommand {
-    /// Opt in to broadcasts. `topics: ["phone"]` (the enzim-phoned service layer): only the
+    /// Opt in to broadcasts. `topics: ["phone"]` (the enzimos-phoned service layer): only the
     /// call state when it changes and the "sms_received" event, nothing else (no window /
     /// gesture / full-state traffic, so the service stays asleep while the phone is used)
     Subscribe {

@@ -1,5 +1,5 @@
 #!/system/bin/sh
-# Link Android's shared storage folders into the Linux user's home (enzUI Mobile OS).
+# Link Android's shared storage folders into the Linux user's home (enzimOS Mobile).
 #
 #   ~/Pictures  <-> Pictures        ~/DCIM    <-> DCIM (camera)
 #   ~/Downloads <-> Download        ~/Music   <-> Music
@@ -7,8 +7,8 @@
 #
 # Root's home: bind mounts of the FUSE view (/storage/emulated/0/...), not of /data/media: through
 # FUSE the files root creates get Android's owners (media_rw) and permissions, so Android apps can
-# read them. The apps' user (enzui) gets binds of /data/media/0 itself (see below).
-# MediaProvider doesn't index root's writes; phone-shell watches these folders and asks Android to
+# read them. The apps' user (enzimos) gets binds of /data/media/0 itself (see below).
+# MediaProvider doesn't index root's writes; enzimos-mobile watches these folders and asks Android to
 # scan what changes (storage_sync.rs).
 #
 # Idempotent: already-linked folders are skipped. Waits for credential-encrypted storage (with an
@@ -101,13 +101,13 @@ link_home() {
 
 # root (the shell, Terminal, Store): the FUSE view, so its files get Android's owners
 link_home "$HOME_DIR" "$SRC" ""
-# the ordinary user the apps run as (enzui, enzui-app-launch): FUSE answers only root, shell and
+# the ordinary user the apps run as (enzui, enzimos-app-launch): FUSE answers only root, shell and
 # system, so its folders are binds of the folder behind it, /data/media/0 (media_rw, setgid,
-# group-writable), which enzui reaches through its media_rw group. Android sees its files at once.
-U_LINE=$(grep '^enzui:' "$ROOTFS/etc/passwd" 2>/dev/null)
+# group-writable), which enzimos reaches through its media_rw group. Android sees its files at once.
+U_LINE=$(grep '^enzimos:' "$ROOTFS/etc/passwd" 2>/dev/null)
 if [ -n "$U_LINE" ] && [ -d /data/media/0 ]; then
     U_ID=$(echo "$U_LINE" | cut -d: -f3)
-    mkdir -p "$ROOTFS/home/enzui" && chown "$U_ID:$U_ID" "$ROOTFS/home/enzui"
-    link_home "$ROOTFS/home/enzui" /data/media/0 "$U_ID"
+    mkdir -p "$ROOTFS/home/enzimos" && chown "$U_ID:$U_ID" "$ROOTFS/home/enzimos"
+    link_home "$ROOTFS/home/enzimos" /data/media/0 "$U_ID"
 fi
 exit 0

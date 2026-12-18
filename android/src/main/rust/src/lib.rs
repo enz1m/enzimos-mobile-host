@@ -88,7 +88,7 @@ fn android_main(app: AndroidApp) {
 
     let mut compositor = WaylandCompositor::new().expect("Failed to create Wayland compositor");
 
-    // Auto-mount Arch chroot (idempotent) and launch phone-shell on startup
+    // Auto-mount Arch chroot (idempotent) and launch enzimos-mobile on startup
     auto_launch_phone_shell();
     let mut renderer: Option<CompositorRenderer> = None;
     let mut running = true;
@@ -409,7 +409,7 @@ fn android_main(app: AndroidApp) {
         let _ = fd_ack.try_send(());
 
         // While display is asleep, skip animations, GPU rendering, and wl_surface.frame
-        // callbacks so Wayland clients (phone-shell, Firefox, GTK4) drop to 0% CPU/GPU!
+        // callbacks so Wayland clients (enzimos-mobile, Firefox, GTK4) drop to 0% CPU/GPU!
         // Not in desktop mode: the monitor goes on while the panel sleeps (it froze on the last
         // frame once the phone's screen timed out)
         if hardware_bridge::render_paused() && desktop_on.is_none() {
@@ -422,7 +422,7 @@ fn android_main(app: AndroidApp) {
 
         compositor.refresh_recent_imports();
 
-        // Hibernation snapshots requested by phone-shell + freeing removed ones
+        // Hibernation snapshots requested by enzimos-mobile + freeing removed ones
         if let Some(ref mut r) = renderer {
             for gid in compositor.take_dropped_snapshots() {
                 r.drop_snapshot(gid);

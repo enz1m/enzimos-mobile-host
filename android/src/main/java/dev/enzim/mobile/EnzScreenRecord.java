@@ -17,7 +17,7 @@ import java.nio.ByteBuffer;
 import java.util.ArrayList;
 
 /**
- * Screen recording: a helper started as root through `app_process` (enzui-screenrecord, in the
+ * Screen recording: a helper started as root through `app_process` (enzimos-screenrecord, in the
  * Linux system). The whole screen is mirrored onto a virtual display whose surface is the hardware
  * H.264 encoder's input: frames go from the GPU to the encoder without a copy. Sound (optional)
  * comes from the microphone or from what the phone plays, AAC; MediaMuxer writes the MP4.
@@ -155,7 +155,7 @@ public final class EnzScreenRecord {
         video.start();
         int flags = FLAG_PUBLIC | FLAG_AUTO_MIRROR | FLAG_TRUSTED | FLAG_ALWAYS_UNLOCKED;
         android.hardware.display.VirtualDisplayConfig config =
-                new android.hardware.display.VirtualDisplayConfig.Builder("enzUI screen recording", w, h, dpi)
+                new android.hardware.display.VirtualDisplayConfig.Builder("enzimOS screen recording", w, h, dpi)
                         .setFlags(flags)
                         .setSurface(surface)
                         .build();

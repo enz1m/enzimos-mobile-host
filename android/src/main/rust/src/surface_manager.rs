@@ -215,10 +215,10 @@ impl SurfaceManager {
 
     /// Get all surfaces to render, in proper z-order (back to front):
     /// 1. wlr Background & Bottom
-    /// 2. phone-shell:home (always behind apps)
+    /// 2. dev.enzim.MobileShell:home (always behind apps)
     /// 3. Active foreground Linux app (+ popups)
-    /// 4. phone-shell:status-bar & phone-shell:nav-bar + wlr Top
-    /// 5. phone-shell:shade + wlr Overlay
+    /// 4. dev.enzim.MobileShell:status-bar & dev.enzim.MobileShell:nav-bar + wlr Top
+    /// 5. dev.enzim.MobileShell:shade + wlr Overlay
     pub fn get_surfaces_to_render(&self, state: &AppState) -> Vec<SurfaceToRender> {
         let mut surfaces = Vec::new();
         // a nested compositor (desktop mode) is the whole screen: nothing of the phone shell

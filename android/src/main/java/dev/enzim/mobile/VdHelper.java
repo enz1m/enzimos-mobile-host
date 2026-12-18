@@ -70,7 +70,7 @@ public final class VdHelper {
         android.os.IBinder token = new android.os.Binder();
         Object holder = am.getClass()
                 .getMethod("getContentProviderExternal", String.class, int.class, android.os.IBinder.class, String.class)
-                .invoke(am, AUTHORITY, 0, token, "enzUI");
+                .invoke(am, AUTHORITY, 0, token, "enzimOS");
         if (holder == null) throw new IllegalStateException("no provider " + AUTHORITY);
         Object provider = holder.getClass().getField("provider").get(holder);
         android.content.AttributionSource src = new android.content.AttributionSource.Builder(0).setPackageName("root").build();
@@ -148,7 +148,7 @@ public final class VdHelper {
      */
     static void serve(String component, int w, int h, int dpi, int slot) throws Exception {
         android.view.Surface surface = fetchSurface(w, h, slot);
-        VirtualDisplay vd = createDisplay("enzUI-android-" + slot, w, h, dpi, surface);
+        VirtualDisplay vd = createDisplay("enzimos-android-" + slot, w, h, dpi, surface);
         int id = vd.getDisplay().getDisplayId();
         imeOnDisplay(id);
         DisplayTasks.watch(id, component);
@@ -267,7 +267,7 @@ public final class VdHelper {
         int w = 1080, h = 2000, dpi = 440;
         ImageReader reader = ImageReader.newInstance(w, h, PixelFormat.RGBA_8888, 3,
                 HardwareBuffer.USAGE_GPU_SAMPLED_IMAGE | HardwareBuffer.USAGE_CPU_READ_OFTEN);
-        VirtualDisplay vd = createDisplay("enzUI-android", w, h, dpi, reader.getSurface());
+        VirtualDisplay vd = createDisplay("enzimos-android", w, h, dpi, reader.getSurface());
         int id = vd.getDisplay().getDisplayId();
         System.out.println("display " + id + " flags=" + vd.getDisplay().getFlags());
         Process p = Runtime.getRuntime().exec(new String[]{"am", "start", "--display", String.valueOf(id), "-n", component});

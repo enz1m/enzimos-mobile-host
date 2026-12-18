@@ -7,12 +7,12 @@
 #                             the copied settings put into the new app, once (service.sh, at boot)
 #   package-move.sh restore-ce  the settings kept in credential storage, after the first unlock
 #
-# An update stages before the restart that swaps the system copies (enzui-update, the installer):
+# An update stages before the restart that swaps the system copies (enzimos-update, the installer):
 # Android deletes a package's data when its last copy goes. Accounts of type dev.enzim.dav stay: the
 # new app is their authenticator too.
 OLD=com.example.compositorapp
 NEW=dev.enzim.mobile
-STAGE=/data/adb/enzui-package-move
+STAGE=/data/adb/enzimos-package-move
 
 stage() {
     pm path $OLD >/dev/null 2>&1 || return 0
@@ -51,7 +51,7 @@ restore() {
         # (the app reads its settings when it starts: stopped while they go in, then started again
         # with a new shell, as an update's restart does)
         am force-stop $NEW 2>/dev/null
-        killall -9 phone-shell 2>/dev/null
+        killall -9 enzimos-mobile 2>/dev/null
         put de /data/user_de/0/$NEW
         # its alarms, reminders and scheduled texts set again from the restored settings
         am broadcast -a android.intent.action.BOOT_COMPLETED -n $NEW/.EnzAlarmReceiver >/dev/null 2>&1
