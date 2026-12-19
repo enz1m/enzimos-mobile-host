@@ -15,6 +15,11 @@ for m in systemui-pending systemui-on android-updates-off package-move; do
     [ -e /data/adb/enzui-$m ] && [ ! -e /data/adb/enzimos-$m ] && mv /data/adb/enzui-$m /data/adb/enzimos-$m
 done
 [ -e /data/local/tmp/enzui-install.done ] && mv /data/local/tmp/enzui-install.done /data/local/tmp/enzimos-install.done
+# (and the logs, pid files and lock the old names left: nothing uses them any more)
+for f in enzui-boot.log enzui-statusbar.log enzui-venus.log enzui-venus.pid enzui-screenrecord.log \
+    enzui-shell-supervisor.pid enzui-shell-launch.lock enzui-keyboard phone-shell.log phone-shell.prev.log; do
+    rm -rf "/data/local/tmp/$f"
+done
 if [ -d /data/adb/modules/enzui-mobile-os ]; then
     rm -f /data/adb/modules/enzui-mobile-os/uninstall.sh /data/adb/modules/enzui-mobile-os/service.sh \
         /data/adb/modules/enzui-mobile-os/post-fs-data.sh

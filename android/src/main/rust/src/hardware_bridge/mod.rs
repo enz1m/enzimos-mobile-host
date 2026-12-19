@@ -613,6 +613,14 @@ fn set_app_link(enabled: bool, reset: bool) {
     });
 }
 
+/// An Android system property ("" if unset)
+fn system_property(name: &str) -> String {
+    let Ok(name) = std::ffi::CString::new(name) else { return String::new() };
+    let mut buf = [0u8; 92]; // PROP_VALUE_MAX
+    let len = unsafe { libc::__system_property_get(name.as_ptr(), buf.as_mut_ptr().cast()) };
+    String::from_utf8_lossy(&buf[..len.clamp(0, 92) as usize]).trim().to_owned()
+}
+
 fn run_su(cmd: &str) -> Result<String, String> {
     crate::su::output(cmd).ok_or_else(|| "su exec failed".to_owned())
 }
@@ -633,14 +641,9 @@ pub fn start() {
         std::thread::Builder::new()
             .name("hw-bridge-init".into())
             .spawn(move || {
-                let model = run_su("getprop ro.product.model")
-                    .unwrap_or_default()
-                    .trim()
-                    .to_owned();
-                let ver = run_su("getprop ro.build.version.release")
-                    .unwrap_or_default()
-                    .trim()
-                    .to_owned();
+                // (read directly: any app may, and a su call this early can fail, leaving them unset)
+                let model = system_property("ro.product.model");
+                let ver = system_property("ro.build.version.release");
                 if let Ok(mut st) = st_init.lock() {
                     if !model.is_empty() {
                         st.device_model = model;
