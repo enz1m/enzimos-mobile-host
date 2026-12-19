@@ -4,7 +4,7 @@ import android.content.BroadcastReceiver;
 import android.content.Context;
 import android.content.Intent;
 
-/** An enzUI alarm going off, or a moment to schedule them all again (boot, time / zone change). */
+/** An enzimOS alarm going off, or a moment to schedule them all again (boot, time / zone change). */
 public final class EnzAlarmReceiver extends BroadcastReceiver {
     @Override
     public void onReceive(Context c, Intent i) {

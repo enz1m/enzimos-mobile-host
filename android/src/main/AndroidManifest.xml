@@ -108,7 +108,7 @@
             </intent-filter>
         </activity>
 
-        <!-- enzUI as the default SMS app (EnzSms): the shell's Messages app is the UI -->
+        <!-- enzimOS as the default SMS app (EnzSms): the shell's Messages app is the UI -->
         <activity-alias
             android:name=".SmsComposeActivity"
             android:targetActivity=".CompositorActivity"
@@ -125,7 +125,7 @@
                 <data android:scheme="mmsto" />
             </intent-filter>
         </activity-alias>
-        <!-- enzUI as the default phone app: Android only gives the Dialer role (and so binds
+        <!-- enzimOS as the default phone app: Android only gives the Dialer role (and so binds
              EnzInCallService instead of the stock InCallUI) to an app that takes DIAL intents.
              Dial requests open the shell's Phone keypad. -->
         <activity-alias
@@ -145,7 +145,7 @@
             </intent-filter>
         </activity-alias>
         <!-- What Android apps open (links, mail, media and documents, new calendar events, alarms and
-             timers) goes to the shell and its Linux apps (EnzOpen). With the stock apps off, enzUI is
+             timers) goes to the shell and its Linux apps (EnzOpen). With the stock apps off, enzimOS is
              the only app for these; its http(s) filter also makes it the browser role's holder. -->
         <activity
             android:name=".EnzOpen"
@@ -262,7 +262,7 @@
         <receiver
             android:name=".EnzMms$SentReceiver"
             android:exported="false" />
-        <!-- What enzUI shares with an Android app (EnzShare): its files, by a per-file grant -->
+        <!-- What enzimOS shares with an Android app (EnzShare): its files, by a per-file grant -->
         <provider
             android:name=".EnzShareProvider"
             android:authorities="dev.enzim.mobile.share"

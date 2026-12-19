@@ -24,7 +24,7 @@ import java.util.Locale;
 import java.util.Set;
 
 /**
- * Sharing from enzUI to Android apps (EnzServices "share.*"), the shell's share sheet:
+ * Sharing from enzimOS to Android apps (EnzServices "share.*"), the shell's share sheet:
  *
  *   share.targets {mime, multiple}   the apps Android's share menu would offer for it:
  *                                    {targets: [{component, label, package, icon}]} (icon: a PNG
@@ -34,7 +34,7 @@ import java.util.Set;
  *                                    frame shows. files: paths in the shared folder's share-out/
  *                                    (the shell copies them there), handed over by a per-file grant
  *
- * enzUI itself (EnzOpen's share target) is never offered here.
+ * enzimOS itself (EnzOpen's share target) is never offered here.
  */
 final class EnzShare {
     private EnzShare() {}

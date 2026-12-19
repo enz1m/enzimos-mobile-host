@@ -17,7 +17,7 @@ import org.json.JSONObject;
  * and calling back through the app.
  *
  * Telecom logs an app's own (self-managed) calls only when the app asks for it
- * (PhoneAccount.EXTRA_LOG_SELF_MANAGED_CALLS); most don't. enzUI, the default phone app (which may
+ * (PhoneAccount.EXTRA_LOG_SELF_MANAGED_CALLS); most don't. enzimOS, the default phone app (which may
  * write the call log), logs the rest: the app's account is on the entry (its component), so the
  * Phone app shows which app the call was in. Calls known from a notification only have no number:
  * the caller's name stands in.
@@ -28,7 +28,7 @@ import org.json.JSONObject;
  */
 final class EnzCallLog {
     private static final String TAG = "EnzCallLog";
-    /** The account name on entries enzUI logs from a call notification (no Telecom account) */
+    /** The account name on entries enzimOS logs from a call notification (no Telecom account) */
     static final String NOTIFICATION_ACCOUNT = ".EnzNotificationCall";
 
     private EnzCallLog() {}
@@ -65,7 +65,7 @@ final class EnzCallLog {
         if (component == null || component.isEmpty()) return null;
         android.content.ComponentName cn = android.content.ComponentName.unflattenFromString(component);
         String pkg = cn != null ? cn.getPackageName() : component.split("/")[0];
-        // the phone's own calls (SIM, IMS) and enzUI's
+        // the phone's own calls (SIM, IMS) and enzimOS's
         if (pkg.equals("com.android.phone") || pkg.equals(c.getPackageName()) || pkg.startsWith("com.android.server.telecom")) {
             return null;
         }

@@ -15,9 +15,9 @@ import org.json.JSONArray;
 import org.json.JSONObject;
 
 /**
- * Phone sounds for enzUI's Settings → Sound (services ops `sound.*`): Android's own defaults, so
+ * Phone sounds for enzimOS's Settings → Sound (services ops `sound.*`): Android's own defaults, so
  * the sounds Android plays (the call ringtone through Telecom, notification sounds) and the
- * alarms enzUI rings (EnzAlarms reads the default alarm sound) all follow them.
+ * alarms enzimOS rings (EnzAlarms reads the default alarm sound) all follow them.
  *
  *  - list {kind}: the sounds of a kind (ringtone | notification | alarm) + the current one
  *  - set {kind, uri}: make it the default ("" = None, silent)
@@ -29,9 +29,9 @@ import org.json.JSONObject;
  *    apps): the default notification sound on the notification stream, or a buzz in vibrate mode,
  *    nothing in silent mode or Do Not Disturb
  *
- * enzUI's own sound set (the Magisk module's product media: Ripple, Daybreak, Sunrise …) becomes
+ * enzimOS's own sound set (the Magisk module's product media: Ripple, Daybreak, Sunrise …) becomes
  * the default once per phone (applyDefaults), and Android's system sounds (charging, screen lock,
- * touch, dial pad) go off: replaced by enzUI's, or silent, as on enzUI's design. A sound the user
+ * touch, dial pad) go off: replaced by enzimOS's, or silent, as on enzimOS's design. A sound the user
  * picked is kept.
  */
 final class EnzSounds {
@@ -242,7 +242,7 @@ final class EnzSounds {
         });
     }
 
-    // ── enzUI's sound set as the defaults, once per phone ──
+    // ── enzimOS's sound set as the defaults, once per phone ──
     private static final String PREFS = "enz_sounds";
     private static final String DONE = "defaults_v5";
     /** (ringtone type, file name in the module's product media) */
@@ -251,13 +251,13 @@ final class EnzSounds {
             {RingtoneManager.TYPE_RINGTONE, "ringtones/EnzClassic.ogg"},
             {RingtoneManager.TYPE_ALARM, "alarms/EnzFirstLight.ogg"},
     };
-    /** enzUI's earlier sounds, no longer shipped: a default still set to one of them is replaced */
+    /** enzimOS's earlier sounds, no longer shipped: a default still set to one of them is replaced */
     private static final java.util.Set<String> RETIRED = new java.util.HashSet<>(java.util.Arrays.asList(
             "EnzRipple.ogg", "EnzPebble.ogg", "EnzGlint.ogg", "EnzDrop.ogg",
             "EnzDaybreak.ogg", "EnzTidal.ogg", "EnzSunrise.ogg", "EnzBeacon.ogg"));
     private static final String MEDIA = "/product/media/audio/";
 
-    /** At start (off the UI thread): enzUI's sounds the defaults and Android's system sounds off, once */
+    /** At start (off the UI thread): enzimOS's sounds the defaults and Android's system sounds off, once */
     static void applyDefaults(Context c) {
         new Thread(() -> {
             // (after an install the media store lists the module's new sounds only some time after boot)
@@ -344,7 +344,7 @@ final class EnzSounds {
         Log.i(TAG, "volumes at 55 %");
     }
 
-    /** A sound from Android's own set (product / system media, not enzUI's) */
+    /** A sound from Android's own set (product / system media, not enzimOS's) */
     private static boolean isStock(Context c, Uri u) {
         String path = dataPath(c, u);
         if (path == null) return false;

@@ -851,7 +851,7 @@ public class CompositorActivity extends NativeActivity {
     private static void handleSendTo(Intent intent) {
         if (intent == null) return;
         String a = intent.getAction();
-        // Dial requests (enzUI holds the Dialer role): the shell's Phone keypad, number filled in
+        // Dial requests (enzimOS holds the Dialer role): the shell's Phone keypad, number filled in
         // but never called
         if (Intent.ACTION_DIAL.equals(a) || (Intent.ACTION_VIEW.equals(a) && intent.getData() != null
                 && "tel".equalsIgnoreCase(intent.getData().getScheme()))) {
@@ -874,7 +874,7 @@ public class CompositorActivity extends NativeActivity {
         super.onCreate(savedInstanceState);
         handleSendTo(getIntent());
         sInstance = this;
-        // enzUI's sound set as the phone's defaults, Android's system sounds off (once per phone)
+        // enzimOS's sound set as the phone's defaults, Android's system sounds off (once per phone)
         EnzSounds.applyDefaults(getApplicationContext());
         Log.i(TAG, "CompositorActivity onCreate");
         EnzMissedCalls.restore(getApplicationContext());
@@ -883,7 +883,7 @@ public class CompositorActivity extends NativeActivity {
         EnzMonitor.start(this);
         watchUserUnlock();
 
-        // Show our enzUI Lockscreen directly on wake without showing Android's Keyguard UI.
+        // Show our enzimOS Lockscreen directly on wake without showing Android's Keyguard UI.
         // Never "turn screen on": Android re-applies it whenever the keyguard re-evaluates our
         // window (it locks 5 s after the screen went off), which woke the phone right back up
         // (PowerManager: WAKE_REASON_GESTURE / BOUNCER_DOZING). Power key, fingerprint and the

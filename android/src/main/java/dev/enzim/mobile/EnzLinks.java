@@ -24,7 +24,7 @@ import org.json.JSONObject;
  *                                       frame shows (-1: Android's own)
  *
  * As on Android: a web link goes to an app only when the app is verified (or approved by the user)
- * for its domain; browsers and enzUI itself never take a link here.
+ * for its domain; browsers and enzimOS itself never take a link here.
  */
 final class EnzLinks {
     private EnzLinks() {}

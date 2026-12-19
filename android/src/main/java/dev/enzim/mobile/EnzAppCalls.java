@@ -164,7 +164,7 @@ final class EnzAppCalls {
                 a.since = System.currentTimeMillis();
             }
         } else {
-            // (a call first seen in progress — placed in the app, or enzUI restarted — runs from
+            // (a call first seen in progress — placed in the app, or enzimOS restarted — runs from
             // its notification's time)
             a.incoming = a.ringing;
             a.firstSeen = a.ringing ? System.currentTimeMillis() : a.since;

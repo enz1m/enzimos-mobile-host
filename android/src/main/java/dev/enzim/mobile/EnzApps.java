@@ -29,7 +29,7 @@ import java.util.concurrent.TimeUnit;
  */
 final class EnzApps {
     private static final String TAG = "EnzApps";
-    /** The stock apps the shell replaces, disabled by the enzUI module (uninstall.sh restores them):
+    /** The stock apps the shell replaces, disabled by the enzimOS module (uninstall.sh restores them):
      *  not offered for re-enabling. The stock Phone app stays enabled (Telecom's fallback call screen)
      *  but is the shell's Phone's to stand in for, so it isn't listed either. */
     static final String[] MODULE_DISABLED = {

@@ -15,7 +15,7 @@ import android.os.Looper;
 import java.io.FileOutputStream;
 
 /**
- * Android apps inside the enzUI shell: a helper process started as root through
+ * Android apps inside the enzimOS shell: a helper process started as root through
  * `app_process` (like scrcpy's server). It owns a private virtual display that an Android app
  * is launched onto; frames go to the compositor and touches come back.
  *

@@ -15,7 +15,7 @@ import java.io.IOException;
 import java.util.Locale;
 
 /**
- * Files enzUI shares with an Android app (EnzShare.send): the shared folder's share-out/, read
+ * Files enzimOS shares with an Android app (EnzShare.send): the shared folder's share-out/, read
  * only. Not exported: an app reaches a file only through the grant that came with the share.
  */
 public final class EnzShareProvider extends ContentProvider {

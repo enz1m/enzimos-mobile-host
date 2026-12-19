@@ -23,7 +23,7 @@ import android.util.Log;
 import java.util.ArrayList;
 
 /**
- * enzUI as Android's default SMS app (the SMS role): the shell's Messages app is the UI, this is
+ * enzimOS as Android's default SMS app (the SMS role): the shell's Messages app is the UI, this is
  * the Android side of it.
  *
  *  - {@link DeliverReceiver}: an incoming text → stored in the SMS provider (only the default app

@@ -9,7 +9,7 @@ import java.util.Set;
 /**
  * Desktop mode on a monitor the phone drives itself (DisplayPort over USB-C): Android keeps a newly
  * connected monitor switched off and asks on the phone whether to use it as a desktop or a mirror.
- * enzUI's desktop takes the monitor instead: this switches the connected external displays on and
+ * enzimOS's desktop takes the monitor instead: this switches the connected external displays on and
  * sets their connection preference, so Android switches them on by itself from then on and never
  * asks. The app then puts its own full-screen window there (EnzMonitor.MonitorPresentation).
  *

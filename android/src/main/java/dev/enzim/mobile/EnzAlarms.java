@@ -22,7 +22,7 @@ import org.json.JSONObject;
 import java.util.Calendar;
 
 /**
- * Alarms and timers for the enzUI Clock (EnzServices "alarm.*"), with no Android UI:
+ * Alarms and timers for the enzimOS Clock (EnzServices "alarm.*"), with no Android UI:
  *  - each enabled alarm is one AlarmManager.setAlarmClock(): exact, and it wakes the phone from
  *    Doze; nothing is kept awake in between
  *  - when one fires (EnzAlarmReceiver): alarm sound on the alarm stream (rings in silent mode too),
@@ -238,7 +238,7 @@ final class EnzAlarms {
         sRinging = id;
         final int seq = ++sRingSeq;
         boolean test = a.optBoolean("test");
-        // the screen comes on (as for a call) and our activity — the enzUI screen — comes forward
+        // the screen comes on (as for a call) and our activity — the enzimOS screen — comes forward
         try {
             PowerManager pm = c.getSystemService(PowerManager.class);
             @SuppressWarnings("deprecation")

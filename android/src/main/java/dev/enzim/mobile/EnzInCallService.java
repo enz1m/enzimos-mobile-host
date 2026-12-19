@@ -31,7 +31,7 @@ import java.util.WeakHashMap;
  *
  * When set as default dialer (or privileged system dialer on the custom LineageOS ROM),
  * Android Telecom binds this service directly on incoming/outgoing calls — even from deep sleep —
- * waking CompositorActivity above the Lockscreen so enzimos-mobile renders our enzUI Call Screen.
+ * waking CompositorActivity above the Lockscreen so enzimos-mobile renders our enzimOS Call Screen.
  *
  * Non-destructive on stock Android: Android only binds this service if explicitly selected
  * as the default Phone app.

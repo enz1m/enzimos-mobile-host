@@ -64,7 +64,7 @@ if [ -f "$MODDIR/sepolicy.rule" ]; then
 fi
 
 # Android's own system updates (LineageOS's updater) off, until an update has been tested with
-# enzUI: it replaces the boot image, and with it the Magisk root enzUI runs on. Once per phone (the
+# enzimOS: it replaces the boot image, and with it the Magisk root enzimOS runs on. Once per phone (the
 # marker): turned back on by hand (`pm enable org.lineageos.updater`) it stays on. A ROM without that
 # updater marks it done; a failure changes nothing and is tried again at the next boot
 UPD_MARK=/data/adb/enzimos-android-updates-off
@@ -151,7 +151,7 @@ appops set dev.enzim.mobile GET_USAGE_STATS allow 2>/dev/null || true
 appops set dev.enzim.mobile SCHEDULE_EXACT_ALARM allow 2>/dev/null || true
 # Android apps' own calls (WhatsApp, Signal…) on the shell's call screen (EnzInCallService)
 appops set dev.enzim.mobile MANAGE_ONGOING_CALLS allow 2>/dev/null || true
-# enzUI is the default SMS app (EnzSms stores incoming texts, the shell's Messages app is the UI;
+# enzimOS is the default SMS app (EnzSms stores incoming texts, the shell's Messages app is the UI;
 # without a default SMS app incoming texts are dropped). Taken over from nobody or the stock
 # Messaging app; another SMS app the user picked is left alone. uninstall.sh gives it back.
 SMS_HOLDER="$(cmd role get-role-holders android.app.role.SMS 2>/dev/null | tr -d '[:space:]')"
@@ -159,7 +159,7 @@ if [ -z "$SMS_HOLDER" ] || [ "$SMS_HOLDER" = "com.android.messaging" ]; then
     cmd role add-role-holder android.app.role.SMS dev.enzim.mobile 2>/dev/null || true
 fi
 
-# enzUI is the browser too (links from Android apps open in the Linux browser, EnzOpen): taken over
+# enzimOS is the browser too (links from Android apps open in the Linux browser, EnzOpen): taken over
 # from nobody or the stock browser; another browser the user picked is left alone
 BROWSER_HOLDER="$(cmd role get-role-holders android.app.role.BROWSER 2>/dev/null | tr -d '[:space:]')"
 if [ -z "$BROWSER_HOLDER" ] || [ "$BROWSER_HOLDER" = "org.lineageos.jelly" ]; then
@@ -175,14 +175,14 @@ for pkg in com.android.launcher3 org.lineageos.jelly org.lineageos.eleven org.li
            org.lineageos.etar org.lineageos.camelot; do
     pm disable-user --user 0 "$pkg" 2>/dev/null || true
 done
-# the stock Messaging app only while enzUI holds the SMS role. The stock Phone app stays: Telecom's
-# fallback call screen (if enzUI's can't come up, an emergency call included); the shell hides it and
+# the stock Messaging app only while enzimOS holds the SMS role. The stock Phone app stays: Telecom's
+# fallback call screen (if enzimOS's can't come up, an emergency call included); the shell hides it and
 # its notifications instead.
 [ "$(cmd role get-role-holders android.app.role.SMS 2>/dev/null | tr -d '[:space:]')" = dev.enzim.mobile ] \
     && pm disable-user --user 0 com.android.messaging 2>/dev/null
 
 # LineageOS's Trust onboarding ("Discover Trust") marked as seen: its screens are Android's
-# Settings, which enzUI replaces (the app's notification listener hides the rest of Trust's notices)
+# Settings, which enzimOS replaces (the app's notification listener hides the rest of Trust's notices)
 content insert --uri content://lineagesettings/system --bind name:s:trust_interface_hinted --bind value:s:1 2>/dev/null || true
 
 # Disable Android's swipe-only keyguard when no Android PIN/pattern is set

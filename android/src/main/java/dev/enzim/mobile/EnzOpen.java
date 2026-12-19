@@ -25,7 +25,7 @@ import java.util.TimeZone;
 import org.json.JSONObject;
 
 /**
- * What Android apps ask the system to open, handed to the shell and its Linux apps (enzUI is the
+ * What Android apps ask the system to open, handed to the shell and its Linux apps (enzimOS is the
  * default for them, the stock apps are off):
  *  - links (http, https, mailto): the Linux app for them (xdg-open: Browser, Mail)
  *  - files (images, video, audio, PDF, EPUB, calendars): a file in the phone's shared folders opens
@@ -120,7 +120,7 @@ public class EnzOpen extends Activity {
     }
 
     /**
-     * Shared with enzUI from an Android app's share menu: the files (copies in their own folder
+     * Shared with enzimOS from an Android app's share menu: the files (copies in their own folder
      * under /androidcache/opened, or their place in the linked folders) and the text, listed in
      * that folder's share.json for the shell's share sheet ("share_in:<that file>")
      */

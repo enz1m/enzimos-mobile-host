@@ -60,8 +60,8 @@ public class EnzNotificationListener extends NotificationListenerService {
         pushAll();
     }
 
-    /** The stock Phone and Messages apps while enzUI holds their role: their notifications (voicemail,
-     *  texts) double what enzUI shows itself */
+    /** The stock Phone and Messages apps while enzimOS holds their role: their notifications (voicemail,
+     *  texts) double what enzimOS shows itself */
     private static final java.util.List<String> STOCK_DIALERS = java.util.Arrays.asList(
             "com.android.dialer", "com.google.android.dialer");
     private static final java.util.List<String> STOCK_SMS = java.util.Arrays.asList(
@@ -69,7 +69,7 @@ public class EnzNotificationListener extends NotificationListenerService {
 
     /**
      * Android's notices that mean nothing on enzimOS: LineageOS's Trust ("Discover Trust" and its
-     * warnings: about Android's own settings screens, which enzUI replaces). Left out of the shell's
+     * warnings: about Android's own settings screens, which enzimOS replaces). Left out of the shell's
      * list and dismissed on Android's side. (package, channel)
      */
     private static final String[][] NOT_FOR_ENZUI = {
@@ -138,7 +138,7 @@ public class EnzNotificationListener extends NotificationListenerService {
                             appLabel = lbl.toString();
                         }
                     } catch (Exception ignored) {}
-                    // Our own notifications say which enzUI app they belong to (EnzSms: Messages)
+                    // Our own notifications say which enzimOS app they belong to (EnzSms: Messages)
                     String enzApp = ex.getString(EnzSms.EXTRA_ENZ_APP);
                     if (enzApp != null && getPackageName().equals(sbn.getPackageName())) {
                         appLabel = enzApp;
@@ -210,7 +210,7 @@ public class EnzNotificationListener extends NotificationListenerService {
     /**
      * A tap on an Android notification in the shell: send its content intent, launched on
      * `displayId` (the virtual display the shell's Android frame shows) so the app opens inside
-     * enzUI, at the screen the notification points to. Auto-cancel notifications go away, as on
+     * enzimOS, at the screen the notification points to. Auto-cancel notifications go away, as on
      * Android. `displayId` < 0: Android's default display.
      */
     static org.json.JSONObject openKey(android.content.Context c, String key, int displayId) throws Exception {
