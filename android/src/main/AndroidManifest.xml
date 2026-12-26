@@ -86,8 +86,8 @@
 
         <service android:name=".ShellKeyguard" android:exported="false" android:directBootAware="true" />
         <receiver android:name=".ShellKeyguard$Attach" android:exported="false" android:directBootAware="true" />
-        <activity android:name=".DebugConsent" android:exported="false" android:excludeFromRecents="true"
-            android:theme="@android:style/Theme.Translucent.NoTitleBar" />
+        <!-- A computer asking to debug the phone: the shell asks the user (started by Android) -->
+        <service android:name=".DebugConsent" android:exported="false" />
         <activity android:name=".UsbConsent" android:exported="false" android:excludeFromRecents="true"
             android:theme="@android:style/Theme.Translucent.NoTitleBar" />
         <activity android:name=".ProjectionConsent" android:exported="true"

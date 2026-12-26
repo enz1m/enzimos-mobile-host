@@ -62,7 +62,7 @@ public abstract class SystemConsent extends Activity {
     }
 
     // No device names, network names or public keys in a command or log.
-    private static boolean submit(String apk, JSONObject request) {
+    static boolean submit(String apk, JSONObject request) {
         if (!apk.matches("[a-zA-Z0-9_./=~+-]+")) return false;
         String su = new File("/debug_ramdisk/su").exists() ? "/debug_ramdisk/su" : "su";
         try {
@@ -88,15 +88,34 @@ public abstract class SystemConsent extends Activity {
         return Class.forName(iface + "$Stub").getMethod("asInterface", IBinder.class).invoke(null, binder);
     }
 
+    /** The answer about a computer that wants to debug the phone. (Here, not in DebugConsent: this
+     * runs outside the app, where that class cannot load.) */
+    private static void debugging(JSONObject r) throws Exception {
+        Object adb = service("adb", "android.debug.IAdbManager");
+        Class<?> c = adb.getClass();
+        boolean always = r.optBoolean("always");
+        if (r.has("key")) {
+            c.getMethod("allowDebugging", boolean.class, String.class).invoke(adb, always, r.getString("key"));
+        } else if (r.has("bssid")) {
+            try {
+                c.getMethod("allowWirelessDebugging", boolean.class, String.class, String.class)
+                        .invoke(adb, always, r.getString("bssid"), r.getString("ssid"));
+            } catch (NoSuchMethodException older) {
+                c.getMethod("allowWirelessDebugging", boolean.class, String.class).invoke(adb, always, r.getString("bssid"));
+            }
+        } else c.getMethod(r.getBoolean("wifi") ? "denyWirelessDebugging" : "denyDebugging").invoke(adb);
+    }
+
     public static void main(String[] args) {
         try {
             JSONObject request = new JSONObject(new DataInputStream(System.in).readUTF());
             if (request.has("usb")) UsbConsent.grant(request);
-            else DebugConsent.respond(request);
+            else debugging(request);
             System.out.write(1);
             System.out.flush();
         } catch (Exception | LinkageError unavailable) {
             // A detached device or unavailable service is a denial. Never log the request.
+            android.util.Log.w("SystemConsent", "Decision failed: " + unavailable.getClass().getSimpleName());
             System.exit(1);
         }
         System.exit(0);

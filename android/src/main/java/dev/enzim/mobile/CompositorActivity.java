@@ -73,6 +73,22 @@ public class CompositorActivity extends NativeActivity {
         } catch (Throwable ignored) {}
     }
 
+    private static native void onShellEvent(String json);
+
+    /** A one-line message for the shell */
+    static void shellEvent(String json) {
+        try {
+            onShellEvent(json);
+        } catch (Throwable ignored) {}
+    }
+
+    /** The shell's answer about a computer that wants to debug the phone (DebugConsent) */
+    public static void debugConsent(String answer) {
+        try {
+            DebugConsent.answer(EnzServices.ctx(), answer);
+        } catch (Throwable ignored) {}
+    }
+
     /** The battery's level and charging, for phones that keep its files from apps (EnzBattery.state) */
     public static int batteryState() {
         try {

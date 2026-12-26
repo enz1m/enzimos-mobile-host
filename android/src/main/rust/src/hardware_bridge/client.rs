@@ -535,6 +535,10 @@ pub(crate) fn handle_client(
                     }
                     BridgeCommand::Keyguard { locked } => {
                         super::statusbar::keyguard(locked);
+                        // a computer asked to debug the phone while it was locked
+                        if !locked {
+                            let _ = call_activity_static_str("debugConsent", "show");
+                        }
                         Ok(())
                     }
                     BridgeCommand::LockFrameReady => {
@@ -652,6 +656,10 @@ pub(crate) fn handle_client(
                             super::fingerprint::touch(down, x, y, size);
                         }
                         Ok(())
+                    }
+                    // a computer that wants to debug the phone (DebugConsent)
+                    BridgeCommand::AndroidPromptAnswer { answer } if answer.0.starts_with("adb ") => {
+                        call_activity_static_str("debugConsent", &answer.0["adb ".len()..])
                     }
                     BridgeCommand::AndroidPromptAnswer { answer } => {
                         super::statusbar::answer(&answer.0);

@@ -164,6 +164,19 @@ pub extern "C" fn Java_dev_enzim_mobile_CompositorActivity_onServiceEvent(
     }
 }
 
+/// JNI: a one-line message for the shell (DebugConsent's question)
+#[no_mangle]
+pub extern "C" fn Java_dev_enzim_mobile_CompositorActivity_onShellEvent(mut env: JNIEnv, _class: JClass, json: JString) {
+    let Ok(mut line) = env.get_string(&json).map(String::from) else { return };
+    if !line.starts_with('{') || line.contains('\n') || line.len() > 4096 {
+        return;
+    }
+    if let Some(clients) = BRIDGE_CLIENTS.get() {
+        line.push('\n');
+        super::broadcast(clients, line.as_bytes());
+    }
+}
+
 #[no_mangle]
 pub extern "C" fn Java_dev_enzim_mobile_VdBridge_nativeFrameAvailable(_env: JNIEnv, _class: JClass, slot: jni::sys::jint) {
     if (0..32).contains(&slot) {
