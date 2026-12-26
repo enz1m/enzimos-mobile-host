@@ -228,9 +228,8 @@ pub(super) const BACK_START: f64 = 14.0;
                             };
                         } else {
                             gestures.active = ActiveGesture::None;
-                            gestures.edge_held = compositor.has_active_app()
+                            gestures.edge_held = (compositor.has_active_app() || compositor.is_drawer_open())
                                 && !compositor.is_shade_open()
-                                && !compositor.is_drawer_open()
                                 && (x <= BACK_EDGE || x >= screen_w - BACK_EDGE)
                                 // keyboard keys reach the edges: they keep their immediate presses
                                 && compositor.osk_top().is_none_or(|top| y < top);
@@ -456,15 +455,10 @@ pub(super) const BACK_START: f64 = 14.0;
                                                 && dx.abs() > dy.abs() * 1.25
                                             {
                                                 compositor.touch_cancel();
-                                                if drawer_open {
-                                                    gestures.active = ActiveGesture::Consumed;
-                                                    compositor.drawer_drag_update(0.5, -2.0);
-                                                    compositor.drawer_drag_end(true);
-                                                } else {
-                                                    let left = sx <= BACK_EDGE;
-                                                    gestures.active = ActiveGesture::BackSwipe { left };
-                                                    compositor.back_swipe_update(left, y, if left { dx } else { -dx });
-                                                }
+                                                // The shell dismisses the keyboard before closing search.
+                                                let left = sx <= BACK_EDGE;
+                                                gestures.active = ActiveGesture::BackSwipe { left };
+                                                compositor.back_swipe_update(left, y, if left { dx } else { -dx });
                                             }
                                         }
                                         ActiveGesture::BackSwipe { left } => {
