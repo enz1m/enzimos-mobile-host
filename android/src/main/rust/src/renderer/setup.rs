@@ -135,14 +135,20 @@ impl CompositorRenderer {
                 None
             }
         };
+        let resize_program = renderer
+            .compile_custom_texture_shader(
+                RESIZE_FRAGMENT_SHADER,
+                &[UniformName::new("u_step", UniformType::_2f), UniformName::new("u_weights", UniformType::_3f)],
+            )
+            .map_err(|e| log::warn!("Could not compile the backdrop resize shader: {e:?}"))
+            .ok();
         let glass_program = match renderer.compile_custom_texture_shader(
             LIQUID_GLASS_FRAGMENT_SHADER,
             &[
-                UniformName::new("u_panel", UniformType::_4f),
+                UniformName::new("u_panel", UniformType::_2f),
                 UniformName::new("u_uv_bounds", UniformType::_4f),
                 UniformName::new("u_strength", UniformType::_1f),
                 UniformName::new("u_lens", UniformType::_4f),
-                UniformName::new("u_lens2", UniformType::_4f),
             ],
         ) {
             Ok(p) => {
@@ -201,10 +207,8 @@ impl CompositorRenderer {
             iris: 1.0,
             blur_program,
             glass_program,
-            blur_tex_a: None,
-            blur_tex_b: None,
-            blur_tex_size: (0, 0),
-            blur_damage_tracker: None,
+            resize_program,
+            backdrop: Default::default(),
             blur_elem_id: Id::new(),
             snapshots: std::collections::HashMap::new(),
             android_tex: std::collections::HashMap::new(),

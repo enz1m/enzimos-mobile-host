@@ -3,10 +3,6 @@
 use super::*;
 
 impl CompositorRenderer {
-    /// Render Wayland surfaces directly to the Android `EGLSurface` and swap buffers.
-    /// When an overlay requests `backdrop_blur > 0.0`, renders the live scene below it into
-    /// quarter-res offscreen FBOs, runs a 2-iteration separable 9-tap GPU Gaussian blur, and
-    /// composites the blurred backdrop cleanly clipped to the sliding glass panel's rounded corners!
     /// Desktop mode on: render the scene at `w`×`h` pixels (`scale`) into an offscreen target;
     /// the panel shows `card` (RGBA, panel-sized) meanwhile
     pub(crate) fn enter_desktop(&mut self, w: i32, h: i32, scale: f64, card: Option<(Vec<u8>, (i32, i32))>) -> bool {

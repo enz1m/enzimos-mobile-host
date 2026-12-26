@@ -408,20 +408,16 @@ pub(super) fn glass_progress(backdrop_blur: f32) -> f32 {
     if g > 0.01 { (backdrop_blur / g).clamp(0.0, 1.0) } else { 1.0 }
 }
 
-/// Rounded GPU-blurred Liquid Glass backdrop quad clipped to a sliding glass panel's rounded rect
+/// The glass behind a panel (`backdrop`), with the panel's corners
 pub(super) struct BackdropBlurElement {
     pub(super) id: Id,
     pub(super) texture: GlesTexture,
-    pub(super) glass_program: Option<GlesTexProgram>,
     pub(super) src: Rectangle<f64, BufferCoord>,
     pub(super) dst: Rectangle<i32, Physical>,
-    pub(super) tex_size: (i32, i32),
     pub(super) alpha: f32,
-    pub(super) strength: f32,
     pub(super) corner_radius_px: f32,
-    pub(super) bevel_radius_px: f32,
-    /// (refraction, edge width px, dispersion, whole-surface depth px) of the panel lens
-    pub(super) lens: (f32, f32, f32, f32),
+    /// Physical height of the screen
+    pub(super) screen_h: f32,
 }
 
 impl Element for BackdropBlurElement {
@@ -453,8 +449,13 @@ impl Element for BackdropBlurElement {
         DamageSet::from_slice(&[Rectangle::from_size(self.dst.size)])
     }
 
+    /// A panel at rest covers what is under it: that isn't drawn a second time below the glass
     fn opaque_regions(&self, _scale: Scale<f64>) -> OpaqueRegions<i32, Physical> {
-        OpaqueRegions::default()
+        if self.alpha >= 1.0 && self.corner_radius_px <= 0.5 {
+            OpaqueRegions::from_slice(&[Rectangle::from_size(self.dst.size)])
+        } else {
+            OpaqueRegions::default()
+        }
     }
 
     fn alpha(&self) -> f32 {
@@ -475,54 +476,25 @@ impl RenderElement<GlesRenderer> for BackdropBlurElement {
         damage: &[Rectangle<i32, Physical>],
         opaque_regions: &[Rectangle<i32, Physical>],
     ) -> Result<(), GlesError> {
-        if let Some(ref prog) = self.glass_program {
-            let tw = self.tex_size.0.max(1) as f32;
-            let th = self.tex_size.1.max(1) as f32;
-            let uv_min_x = self.src.loc.x as f32 / tw;
-            let uv_min_y = self.src.loc.y as f32 / th;
-            let uv_w = self.src.size.w as f32 / tw;
-            let uv_h = self.src.size.h as f32 / th;
-            frame.render_texture_from_to(
-                &self.texture,
-                src,
-                dst,
-                damage,
-                opaque_regions,
-                Transform::Normal,
-                self.alpha,
-                Some(prog),
-                &[
-                    Uniform::new(
-                        "u_panel",
-                        (
-                            self.dst.size.w as f32,
-                            self.dst.size.h as f32,
-                            self.corner_radius_px,
-                            self.bevel_radius_px,
-                        ),
-                    ),
-                    Uniform::new("u_uv_bounds", (uv_min_x, uv_min_y, uv_w, uv_h)),
-                    Uniform::new("u_strength", self.strength),
-                    Uniform::new("u_lens", (self.lens.0, self.lens.1, self.lens.2, self.bevel_radius_px)),
-                    Uniform::new("u_lens2", (self.lens.3, 0.0_f32, 0.0_f32, 0.0_f32)),
-                ],
-            )
-        } else {
+        if self.corner_radius_px > 0.5 {
+            let d = self.dst.to_f64();
             set_next_corner_radius(self.corner_radius_px);
-            let res = frame.render_texture_from_to(
-                &self.texture,
-                src,
-                dst,
-                damage,
-                opaque_regions,
-                Transform::Normal,
-                self.alpha,
-                None,
-                &[],
-            );
-            set_next_corner_radius(0.0);
-            res
+            set_next_clip_rect(Some([d.loc.x as f32, d.loc.y as f32, d.size.w as f32, d.size.h as f32]), self.screen_h);
         }
+        let res = frame.render_texture_from_to(
+            &self.texture,
+            src,
+            dst,
+            damage,
+            opaque_regions,
+            Transform::Normal,
+            self.alpha,
+            None,
+            &[],
+        );
+        set_next_corner_radius(0.0);
+        set_next_clip_rect(None, 0.0);
+        res
     }
 
     fn underlying_storage(&self, _renderer: &mut GlesRenderer) -> Option<UnderlyingStorage<'_>> {

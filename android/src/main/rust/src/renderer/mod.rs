@@ -27,6 +27,7 @@ use smithay::reexports::wayland_server::protocol::wl_surface::WlSurface;
 use smithay::utils::{Buffer as BufferCoord, Physical, Point, Rectangle, Scale, Size, Transform};
 mod snapshots;
 mod android_vd;
+mod backdrop;
 mod desktop_target;
 mod edges;
 mod capture;
@@ -106,7 +107,7 @@ pub struct CompositorRenderer {
     pub scale: f64,
     /// Logical viewport size
     pub size: (i32, i32),
-    /// Quarter-res ping-pong textures, separable Gaussian blur shader, and Liquid Glass refraction shader
+    /// The glass panels' shaders and the picture behind them (`backdrop`)
     blur_program: Option<GlesTexProgram>,
     iris_program: Option<GlesPixelProgram>,
     flash_program: Option<GlesPixelProgram>,
@@ -114,10 +115,8 @@ pub struct CompositorRenderer {
     /// Screen on / off iris for the next frame (1 = open / none)
     pub iris: f32,
     glass_program: Option<GlesTexProgram>,
-    blur_tex_a: Option<GlesTexture>,
-    blur_tex_b: Option<GlesTexture>,
-    blur_tex_size: (i32, i32),
-    blur_damage_tracker: Option<OutputDamageTracker>,
+    resize_program: Option<GlesTexProgram>,
+    backdrop: backdrop::Backdrop,
     blur_elem_id: Id,
     /// Hibernated-app snapshots by ghost id: (texture, pixel size, element id)
     snapshots: std::collections::HashMap<u32, (GlesTexture, (i32, i32), Id)>,
@@ -226,42 +225,6 @@ impl CompositorRenderer {
         self.damage_tracker = OutputDamageTracker::new(window_size, self.scale, Transform::Flipped180);
     }
 
-    fn ensure_blur_targets(&mut self, phys_w: i32, phys_h: i32) -> bool {
-        let bw = (phys_w / BLUR_DOWNSAMPLE).max(16);
-        let bh = (phys_h / BLUR_DOWNSAMPLE).max(16);
-        if self.blur_tex_a.is_some() && self.blur_tex_b.is_some() && self.blur_tex_size == (bw, bh) {
-            return true;
-        }
-        let tex_a = Offscreen::<GlesTexture>::create_buffer(
-            &mut self.renderer,
-            Fourcc::Abgr8888,
-            (bw, bh).into(),
-        );
-        let tex_b = Offscreen::<GlesTexture>::create_buffer(
-            &mut self.renderer,
-            Fourcc::Abgr8888,
-            (bw, bh).into(),
-        );
-        match (tex_a, tex_b) {
-            (Ok(a), Ok(b)) => {
-                self.blur_tex_a = Some(a);
-                self.blur_tex_b = Some(b);
-                self.blur_tex_size = (bw, bh);
-                self.blur_damage_tracker = Some(OutputDamageTracker::new(
-                    Size::from((bw, bh)),
-                    self.scale / BLUR_DOWNSAMPLE as f64,
-                    Transform::Normal,
-                ));
-                log::info!("Allocated quarter-res GPU backdrop blur FBOs ({}x{})", bw, bh);
-                true
-            }
-            (Err(e), _) | (_, Err(e)) => {
-                log::warn!("Failed to allocate GPU backdrop blur FBOs: {:?}", e);
-                false
-            }
-        }
-    }
-
     fn build_surface_elements(
         &mut self,
         surfaces: &[SurfaceToRender],
@@ -336,105 +299,14 @@ impl CompositorRenderer {
             .iter()
             .position(|s| s.backdrop_blur > 0.01 && s.alpha > 0.005 && s.render_scale > 0.01);
 
-        let blurred_backdrop_tex: Option<GlesTexture> = if let (Some(blur_idx), Some(blur_prog)) =
-            (first_blur_idx, self.blur_program.clone())
-        {
-            if self.ensure_blur_targets(phys_w, phys_h) {
-                let blur_scale = self.scale / BLUR_DOWNSAMPLE as f64;
-                let below_elements = self.build_surface_elements(&surfaces[..blur_idx], blur_scale);
-                let (bw, bh) = self.blur_tex_size;
-                let blur_strength = surfaces[blur_idx].backdrop_blur.clamp(0.0, 1.0);
-
-                // Take textures temporarily so we can bind & sample cleanly without borrow conflicts
-                let mut tex_a = self.blur_tex_a.take().unwrap();
-                let mut tex_b = self.blur_tex_b.take().unwrap();
-                let mut tracker = self.blur_damage_tracker.take().unwrap();
-
-                // 1. Render live scene below the glass overlay into quarter-res tex_a
-                let ok_capture = {
-                    if let Ok(mut fb) = self.renderer.bind(&mut tex_a) {
-                        let _ = tracker.render_output(
-                            &mut self.renderer,
-                            &mut fb,
-                            0,
-                            &below_elements,
-                            [0.06, 0.06, 0.08, 1.0],
-                        );
-                        true
-                    } else {
-                        false
-                    }
-                };
-
-                // 2. 2-iteration separable 9-tap GPU Gaussian blur (H -> V -> H -> V)
-                if ok_capture {
-                    let full_src = Rectangle::from_size(Size::from((bw as f64, bh as f64)));
-                    let full_dst = Rectangle::from_size(Size::from((bw, bh)));
-                    let full_dmg = [full_dst];
-                    let inv_w = 1.0 / bw as f32;
-                    let inv_h = 1.0 / bh as f32;
-
-                    for pass_mult in [1.2_f32, 2.4_f32, 3.8_f32, 5.6_f32] {
-                        let radius_mult = pass_mult * (0.25 + 0.75 * blur_strength);
-                        // Horizontal pass: tex_a -> tex_b
-                        if let Ok(mut fb) = self.renderer.bind(&mut tex_b) {
-                            if let Ok(mut frame) =
-                                self.renderer.render(&mut fb, Size::from((bw, bh)), Transform::Normal)
-                            {
-                                let _ = frame.render_texture_from_to(
-                                    &tex_a,
-                                    full_src,
-                                    full_dst,
-                                    &full_dmg,
-                                    &[],
-                                    Transform::Normal,
-                                    1.0,
-                                    Some(&blur_prog),
-                                    &[Uniform::new("u_step", (inv_w * radius_mult, 0.0))],
-                                );
-                                let _ = frame.finish();
-                            }
-                        }
-                        // Vertical pass: tex_b -> tex_a
-                        if let Ok(mut fb) = self.renderer.bind(&mut tex_a) {
-                            if let Ok(mut frame) =
-                                self.renderer.render(&mut fb, Size::from((bw, bh)), Transform::Normal)
-                            {
-                                let _ = frame.render_texture_from_to(
-                                    &tex_b,
-                                    full_src,
-                                    full_dst,
-                                    &full_dmg,
-                                    &[],
-                                    Transform::Normal,
-                                    1.0,
-                                    Some(&blur_prog),
-                                    &[Uniform::new("u_step", (0.0, inv_h * radius_mult))],
-                                );
-                                let _ = frame.finish();
-                            }
-                        }
-                    }
-                }
-
-                let result_tex = if ok_capture { Some(tex_a.clone()) } else { None };
-                self.blur_tex_a = Some(tex_a);
-                self.blur_tex_b = Some(tex_b);
-                self.blur_damage_tracker = Some(tracker);
-                result_tex
-            } else {
-                None
-            }
-        } else {
-            None
-        };
+        let blurred_backdrop_tex = first_blur_idx.and_then(|i| self.blurred_backdrop(surfaces, i, (phys_w, phys_h)));
 
         // Build final full-res render element list (top-to-bottom order for Smithay damage_tracker)
         let mut elements: Vec<CompositorRenderElement> = Vec::new();
         // Physical rows of the foreground app's top / bottom edge, if it is extended under the bars
         let mut edge_rows: Option<(i32, i32)> = None;
         let mut edge_any = false;
-        let (bw, bh) = self.blur_tex_size;
+        let (bw, bh) = self.backdrop.size;
         for surf in surfaces.iter().rev() {
             if surf.alpha <= 0.005 || surf.render_scale <= 0.01 {
                 continue;
@@ -581,33 +453,31 @@ impl CompositorRenderer {
                             (sh * BLUR_DOWNSAMPLE as f64).round() as i32,
                         )),
                     );
-                    elements.push(CompositorRenderElement::BackdropBlur(BackdropBlurElement {
-                        id: self.blur_elem_id.clone(),
-                        texture: blur_tex.clone(),
-                        glass_program: self.glass_program.clone(),
+                    let progress = glass_progress(surf.backdrop_blur);
+                    let (refraction, edge, dispersion, depth) = crate::hardware_bridge::glass_lens();
+                    let glass = backdrop::Glass {
                         src: Rectangle::new(Point::from((sx, sy)), Size::from((sw, sh))),
-                        dst: clamped_dst,
-                        tex_size: (bw, bh),
-                        // Ramp blurred backdrop opacity quickly so mid-animation never shows sharp ghosting
-                        // (by the slide progress only: scaling it by the blur strength left a weak
-                        // material's backdrop translucent, the sharp scene showing through it)
-                        // Solid within the first ~15% of the slide: the glass itself grows
-                        // with the progress (blur radius above, refraction below) instead of a
-                        // translucent glass layer crossfading over the sharp scene
-                        alpha: {
-                            let x = (glass_progress(surf.backdrop_blur) * 7.0).clamp(0.0, 1.0);
-                            x * x * (3.0 - 2.0 * x)
-                        },
+                        size: clamped_dst.size,
                         strength: surf.backdrop_blur.clamp(0.0, 1.0),
-                        corner_radius_px: radius_px,
-                        // the lens follows the display's rounded corners once a panel is flush
-                        bevel_radius_px: 36.0 * self.scale as f32,
-                        lens: {
-                            let (r, e, d, z) = crate::hardware_bridge::glass_lens();
-                            let k = glass_progress(surf.backdrop_blur);
-                            (r * k, e * self.scale as f32, d, z * self.scale as f32)
-                        },
-                    }));
+                        lens: (refraction * progress, edge * self.scale as f32, dispersion, depth * self.scale as f32),
+                    };
+                    if let Some((texture, src)) = self.glass_picture(blur_tex, glass) {
+                        elements.push(CompositorRenderElement::BackdropBlur(BackdropBlurElement {
+                            id: self.blur_elem_id.clone(),
+                            texture,
+                            src,
+                            dst: clamped_dst,
+                            // Solid within the first ~15% of the slide, so the sharp scene never shows
+                            // through: the glass grows with the progress (blur, refraction) instead.
+                            // By the progress only: a weak material's backdrop must be solid too.
+                            alpha: {
+                                let x = (progress * 7.0).clamp(0.0, 1.0);
+                                x * x * (3.0 - 2.0 * x)
+                            },
+                            corner_radius_px: radius_px,
+                            screen_h: phys_h as f32,
+                        }));
+                    }
                 }
             }
         }
