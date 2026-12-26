@@ -24,7 +24,9 @@ import java.util.concurrent.TimeUnit;
  *   apps.enable / apps.disable {package}
  *   apps.uninstall {package}         user-installed apps only (system apps can only be disabled)
  *   apps.install {path}              an .apk in the shared storage (pm install -r, as root)
- *   apps.stores                      Play Store / Play services present, signature spoofing (microG)
+ *                                    → {package} it installed
+ *   apps.stores                      Play Store / Play services present, microG and whether this
+ *                                    Android lets it stand in for them
  * Changes run as root (`su -c pm …`); package names and paths are checked before they get there.
  */
 final class EnzApps {
@@ -51,7 +53,7 @@ final class EnzApps {
             case "uninstall":
                 return pm(c, r.optString("package"), "uninstall");
             case "install":
-                return install(r.optString("path"));
+                return install(c, r.optString("path"));
             case "stores":
                 return stores(c);
             default:
@@ -154,7 +156,7 @@ final class EnzApps {
         return o;
     }
 
-    private static JSONObject install(String path) throws Exception {
+    private static JSONObject install(Context c, String path) throws Exception {
         // the shared storage only (Linux sees it as ~/Downloads, ~/Documents, …), a plain .apk
         if (path == null || !path.startsWith("/storage/emulated/0/") || !path.toLowerCase().endsWith(".apk")
                 || path.contains("/../") || path.contains("'") || path.contains("\n")
@@ -165,15 +167,30 @@ final class EnzApps {
         // /data/local/tmp (which it may read), removed afterwards whatever happens
         String q = "'" + path + "'";
         String tmp = "/data/local/tmp/enz-install-" + System.nanoTime() + ".apk";
+        long started = System.currentTimeMillis();
         String[] res = root("cp " + q + " " + tmp + " && chmod 644 " + tmp + " && pm install -r --user 0 " + tmp
                 + "; r=$?; rm -f " + tmp + "; exit $r", 300);
         String out = (res[0] + "\n" + res[1]).trim();
         if (res[0].contains("Success")) {
             JSONObject o = EnzServices.ok();
             o.put("output", "Success");
+            o.put("package", updatedSince(c.getPackageManager(), started));
             return o;
         }
         return EnzServices.fail(installError(out));
+    }
+
+    /** The package installed or updated last, at `since` or later; "" when there is none */
+    private static String updatedSince(PackageManager pm, long since) {
+        String pkg = "";
+        long at = since;
+        for (PackageInfo p : pm.getInstalledPackages(0)) {
+            if (p.lastUpdateTime >= at) {
+                at = p.lastUpdateTime;
+                pkg = p.packageName;
+            }
+        }
+        return pkg;
     }
 
     /** pm's answer as one readable line (it can be a whole Java stack trace) */
@@ -199,17 +216,49 @@ final class EnzApps {
     private static JSONObject stores(Context c) throws Exception {
         PackageManager pm = c.getPackageManager();
         JSONObject o = EnzServices.ok();
-        o.put("play_store", enabledApp(pm, "com.android.vending"));
-        o.put("play_services", enabledApp(pm, "com.google.android.gms"));
+        boolean services = isMicrog(pm, GMS), companion = isMicrog(pm, VENDING);
+        o.put("play_store", enabledApp(pm, VENDING) && !companion);
+        o.put("play_services", enabledApp(pm, GMS) && !services);
+        o.put("microg", services && companion);
+        // (Android shows apps Google's certificate for microG only if it accepts it in Google's place)
+        o.put("microg_accepted", services && hasCertificate(pm, GMS, GOOGLE_CERTIFICATE));
         o.put("fdroid", enabledApp(pm, "org.fdroid.fdroid"));
         o.put("aurora", enabledApp(pm, "com.aurora.store"));
-        boolean spoof = false;
+        // LineageOS accepts microG's own builds by their signature, on its (userdebug) builds and with
+        // no permission to look for; other systems with the older patch define one
+        boolean spoof = pm.hasSystemFeature("org.lineageos.android") && !"user".equals(android.os.Build.TYPE);
         try {
             pm.getPermissionInfo("android.permission.FAKE_PACKAGE_SIGNATURE", 0);
             spoof = true;
         } catch (Exception ignored) {}
         o.put("signature_spoofing", spoof);
         return o;
+    }
+
+    private static final String GMS = "com.google.android.gms", VENDING = "com.android.vending";
+    /** SHA-256 of the certificate Google signs Play services with */
+    private static final String GOOGLE_CERTIFICATE = "f0fd6c5b410f25cb25c3b53346c8972fae30f8ee7411df910480ad6b2d60db83";
+
+    /** microG's stand-in for a Google app (it names the signature it asks to be shown with) */
+    private static boolean isMicrog(PackageManager pm, String pkg) {
+        try {
+            ApplicationInfo ai = pm.getApplicationInfo(pkg, PackageManager.GET_META_DATA);
+            return ai.metaData != null && ai.metaData.containsKey("fake-signature");
+        } catch (Exception e) {
+            return false;
+        }
+    }
+
+    private static boolean hasCertificate(PackageManager pm, String pkg, String sha256) {
+        try {
+            PackageInfo p = pm.getPackageInfo(pkg, PackageManager.GET_SIGNING_CERTIFICATES);
+            for (android.content.pm.Signature sig : p.signingInfo.getApkContentsSigners()) {
+                StringBuilder hex = new StringBuilder();
+                for (byte b : java.security.MessageDigest.getInstance("SHA-256").digest(sig.toByteArray())) hex.append(String.format("%02x", b));
+                if (hex.toString().equals(sha256)) return true;
+            }
+        } catch (Exception ignored) {}
+        return false;
     }
 
     private static boolean enabledApp(PackageManager pm, String pkg) {
