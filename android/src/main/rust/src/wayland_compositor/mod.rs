@@ -168,7 +168,8 @@ impl WaylandCompositor {
                             // cursor redraws: Back would never leave it. It has no pages: Back
                             // goes Home (after the keyboard)
                             && !app_id.contains("dev.enzim.terminal");
-                        if self.state.has_osk_mapped() {
+                        // A closing keyboard stays mapped until the slide finishes.
+                        if self.state.has_osk_mapped() && self.state.anims.osk.target > 0.5 {
                             log::info!("WM: Back -> close keyboard");
                             hardware_bridge::send_gesture("osk_hide");
                         } else if self.state.is_dialog_window(id) {
