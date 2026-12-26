@@ -162,12 +162,8 @@ impl WaylandCompositor {
                         ]
                         .iter()
                         .any(|t| app_id.contains(t))
-                            // the other built-in apps have no pages: Back goes Home
-                            && ![
-                                "dev.enzim.phone", "dev.enzim.recorder", "dev.enzim.reminders",
-                                "dev.enzim.passwords",
-                            ]
-                            .contains(&app_id.as_str())
+                            // Phone, Passwords and Reminders own sheets and drafts too.
+                            && app_id != "dev.enzim.recorder"
                             // a terminal takes Alt+Left as a key (word left in the shell), and its
                             // cursor redraws: Back would never leave it. It has no pages: Back
                             // goes Home (after the keyboard)
