@@ -542,6 +542,10 @@ impl WaylandCompositor {
             self.state.text_input_enables_seen = enables;
             // Guards: never pop the keyboard while apps open / close / switch (a field that keeps its
             // focus through the transition re-enables text input), nor for an app not on screen
+            // Focus can change between two fields of the same kind without a hide.
+            if fresh && self.state.has_osk_mapped() {
+                hardware_bridge::send_gesture("osk_focus");
+            }
             if self.state.active_app != self.state.osk_last_app {
                 self.state.osk_last_app = self.state.active_app;
                 self.state.osk_app_changed_at = std::time::Instant::now();
