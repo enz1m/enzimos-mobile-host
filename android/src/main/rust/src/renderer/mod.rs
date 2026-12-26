@@ -134,6 +134,9 @@ pub struct CompositorRenderer {
     /// 1×1 textures for flat bar colours (top, bottom) and the colour they hold
     edge_flat_tex: [Option<(GlesTexture, [u8; 4])>; 2],
     edge_last_probe: std::time::Instant,
+    /// The app's edge rows were drawn after the last sample, or that one waits for a second to
+    /// agree: one more is due, though the app may draw nothing more itself
+    edge_unsampled: bool,
     /// Light (true) / dark bar backgrounds behind status bar and nav bar; None = no app edge
     edge_tint: Option<(bool, bool)>,
     edge_tint_sent: Option<Option<(bool, bool)>>,
@@ -483,8 +486,11 @@ impl CompositorRenderer {
         }
 
         // Sample the settled app's edge rows (at most every 150 ms): the probe draws last
+        self.edge_unsampled = false;
         if let (Some(rows), Some(app)) = (edge_rows, self.edge_current.clone()) {
-            if self.edge_last_probe.elapsed() >= std::time::Duration::from_millis(150) {
+            if self.edge_last_probe.elapsed() < edges::EDGE_PROBE_EVERY {
+                self.edge_unsampled = true;
+            } else {
                 self.edge_last_probe = std::time::Instant::now();
                 self.edge_probe_app = Some(app);
                 elements.insert(
@@ -625,6 +631,7 @@ impl CompositorRenderer {
                     e.shown = 1.0;
                 }
                 e.sampled = true;
+                self.edge_unsampled = e.state.iter().any(|s| s.pending.is_some());
             }
         }
         Ok(())

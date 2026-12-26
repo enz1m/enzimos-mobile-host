@@ -275,6 +275,8 @@ fn android_main(app: AndroidApp) {
         // desktop mode: a frame waiting for the monitor's pace (see below) is due this soon
         let desktop_due = (desktop_on.is_some() && (busy || compositor.needs_redraw()))
             .then(|| DESKTOP_FRAME.saturating_sub(frame_started.elapsed()).as_millis().max(1) as u64);
+        // the app's edges changed since they were last sampled for the bars' colour
+        let edge_due = renderer.as_ref().filter(|_| has_window && desktop_on.is_none()).and_then(|r| r.edge_sample_due());
         let poll_ms = if asleep {
             // Screen, call, monitor and Wayland events wake the looper directly.
             30_000
@@ -286,6 +288,8 @@ fn android_main(app: AndroidApp) {
             0
         } else if settling {
             30
+        } else if let Some(due) = edge_due {
+            due.as_millis().max(1) as u64
         } else if desktop_on.is_none()
             && last_render.elapsed() >= Duration::from_secs(1)
             && compositor.state.recent_commits.is_empty()
@@ -528,7 +532,8 @@ fn android_main(app: AndroidApp) {
         let draw = compositor.needs_redraw()
             || animating
             || (hardware_bridge::iris_active() && desktop_on.is_none())
-            || settle_due;
+            || settle_due
+            || (desktop_on.is_none() && renderer.as_ref().and_then(|r| r.edge_sample_due()).is_some_and(|d| d.is_zero()));
         if (has_window || desktop_on.is_some())
             && !desktop_paced
             && (draw || last_callbacks.elapsed() >= Duration::from_secs(1))

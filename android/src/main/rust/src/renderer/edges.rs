@@ -2,7 +2,15 @@
 
 use super::*;
 
+/// The app's edge rows are sampled at most this often
+pub(super) const EDGE_PROBE_EVERY: std::time::Duration = std::time::Duration::from_millis(150);
+
 impl CompositorRenderer {
+    /// How long until a frame is due only to sample the app's edges again (None: they're known)
+    pub(crate) fn edge_sample_due(&self) -> Option<std::time::Duration> {
+        self.edge_unsampled.then(|| EDGE_PROBE_EVERY.saturating_sub(self.edge_last_probe.elapsed()))
+    }
+
     /// A flat bar colour is still easing toward its target (keep rendering frames)
     pub(crate) fn edge_animating(&mut self) -> bool {
         let Some(e) = self.edge_current.as_ref().and_then(|k| self.edge_apps.get_mut(k)) else {

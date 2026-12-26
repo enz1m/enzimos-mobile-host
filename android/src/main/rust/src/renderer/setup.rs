@@ -218,6 +218,7 @@ impl CompositorRenderer {
             edge_probe_app: None,
             edge_flat_tex: [None, None],
             edge_last_probe: std::time::Instant::now(),
+            edge_unsampled: false,
             edge_tint: None,
             edge_tint_sent: None,
             desktop: None,
