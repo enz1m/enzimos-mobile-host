@@ -93,10 +93,9 @@ impl WaylandCompositor {
             let grown = c.grow.is_settled();
             let new_app = self.state.active_app.is_some() && self.state.active_app != c.app_before;
             let app_open = new_app
-                && self.state.open_pending.is_none()
                 && self.state.anims.app_open.value >= 0.999;
             // (an app whose window exists but hasn't drawn yet is invisible: the hand-over goes on)
-            let opening = new_app && self.state.open_pending.is_none() && self.state.anims.app_open.value < 0.999;
+            let opening = new_app && self.state.anims.app_open.value < 0.999;
             if app_open || (grown && !opening && c.handed_over()) || c.born.elapsed() > std::time::Duration::from_secs(12) {
                 log::info!(
                     "Launch card done after {} ms ({})",

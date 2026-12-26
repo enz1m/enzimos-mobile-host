@@ -218,7 +218,6 @@ impl WaylandCompositor {
                             target: 1.0,
                         };
                         self.state.launch_origin_active = self.state.launch_origin.is_some();
-                        self.state.open_pending = None;
                         self.state.open_over_splash = false;
                         if let Some(o) = self.state.launch_origin {
                             self.state.icon_rects.insert(id, o);

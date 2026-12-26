@@ -383,8 +383,8 @@ pub struct AppState {
     pub launch_origin_at: Option<std::time::Instant>,
     /// The origin is being used by a running open animation
     pub launch_origin_active: bool,
-    /// A freshly mapped app whose open animation waits for its first buffer
-    pub open_pending: Option<u32>,
+    /// Configured toplevels waiting for their first buffer. Decoder probes may never map.
+    pub unmapped_apps: std::collections::HashSet<u32>,
     /// A cold start's launch screen growing out of the tapped icon (drawn here, on the GPU: the
     /// shell's own growth ran at ~20 fps while the app started); the shell draws the full-size
     /// launch screen once and this card is dropped as soon as that frame is on screen
@@ -601,7 +601,7 @@ impl AppState {
             back_ind: None,
             launch_origin_at: None,
             launch_origin_active: false,
-            open_pending: None,
+            unmapped_apps: Default::default(),
             open_over_splash: false,
             icon_rects: Default::default(),
             ghosts: Vec::new(),
@@ -778,31 +778,13 @@ impl AppState {
             toplevel.send_configure();
         }
 
-        // If this was mistakenly set as active_app before its shell title arrived, clear it
+        if role == ShellRole::App && prev.is_none() {
+            self.unmapped_apps.insert(id);
+        } else if role != ShellRole::App {
+            self.unmapped_apps.remove(&id);
+        }
         if role != ShellRole::App && self.active_app == Some(id) {
-            self.active_app = self
-                .space
-                .elements()
-                .rev()
-                .find(|w| window_shell_role(w) == ShellRole::App)
-                .map(window_protocol_id);
-        } else if role == ShellRole::App && prev.is_none() && self.splash.is_some() {
-            // Relaunch from a snapshot: sync_mru hands the splash over once a buffer exists
-            self.splash_candidate.get_or_insert(id);
-        } else if role == ShellRole::App && prev.is_none() {
-            self.active_app = Some(id);
-            // Hold at 0 until the first frame arrives (commit), so the zoom is visible
-            self.anims.app_open = Spring {
-                value: 0.0,
-                velocity: 0.0,
-                target: 0.0,
-            };
-            self.open_pending = Some(id);
-            self.open_over_splash = false;
-            self.launch_origin_active = self.launch_origin.is_some();
-            if let Some(o) = self.launch_origin {
-                self.icon_rects.insert(id, o);
-            }
+            self.active_app = self.app_mru.iter().copied().find(|m| self.find_app_window(*m).is_some());
         } else if role == ShellRole::Osk {
             self.anims.osk = Spring {
                 value: 0.0,

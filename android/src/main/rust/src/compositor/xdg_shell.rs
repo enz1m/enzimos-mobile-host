@@ -184,6 +184,7 @@ impl XdgShellHandler for AppState {
         if let Some(window) = window_to_remove {
             let id = window_protocol_id(&window);
             self.icon_rects.remove(&id);
+            self.unmapped_apps.remove(&id);
             if self.active_app == Some(id) {
                 self.anims.close_icon_from = None;
                 self.anims.close_icon = Spring::new(0.0);
@@ -193,6 +194,7 @@ impl XdgShellHandler for AppState {
             self.space.unmap_elem(&window);
             self.window_scales.remove(&id);
             if self.active_app == Some(id) {
+                self.anims.app_open = Spring::new(1.0);
                 // Fall back to the most recently used remaining app (e.g. a dialog's parent)
                 self.active_app = self
                     .app_mru

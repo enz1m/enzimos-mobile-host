@@ -86,48 +86,6 @@ impl CompositorHandler for AppState {
                 self.recent_commits.push((surface.clone(), now, 0));
             }
         }
-        if let Some(pid) = self.open_pending {
-            let is_it = self
-                .find_app_window(pid)
-                .and_then(|w| w.wl_surface().map(|s| s.into_owned()))
-                .map(|s| &s == surface)
-                .unwrap_or(true);
-            let has_buf = smithay::backend::renderer::utils::with_renderer_surface_state(surface, |st| {
-                st.buffer().is_some()
-            })
-            .unwrap_or(false);
-            if self.active_app != Some(pid) {
-                self.open_pending = None;
-            } else if is_it && (has_buf || self.find_app_window(pid).is_none()) {
-                self.open_pending = None;
-                // A launch card still growing: the app takes over its zoom where it is (same
-                // spring, same pace); a full-size card: the app fades in over it
-                if let Some(c) = self.launch_card.as_ref() {
-                    if c.grow.value < 0.97 && !crate::hardware_bridge::reduce_motion() {
-                        self.launch_origin = Some(c.origin);
-                        self.launch_origin_active = true;
-                        self.open_over_splash = false;
-                        self.anims.app_open = Spring { value: c.grow.value, velocity: c.grow.velocity, target: 1.0 };
-                    } else {
-                        self.launch_origin_active = false;
-                        self.open_over_splash = true;
-                    }
-                }
-                // The shell's launch screen grows out of the icon in 0.32 s: an app slower than
-                // that replaces the (full-screen) launch screen in place instead of zooming again
-                else if self.launch_origin_active
-                    && self
-                        .launch_origin_at
-                        .map(|t| t.elapsed() > std::time::Duration::from_millis(250))
-                        .unwrap_or(false)
-                {
-                    self.launch_origin_active = false;
-                    self.open_over_splash = true;
-                }
-                self.anims.app_open.target = 1.0;
-                self.needs_redraw = true;
-            }
-        }
         {
             use std::sync::Mutex;
             static SEEN: once_cell::sync::Lazy<Mutex<std::collections::HashSet<u32>>> =
@@ -199,6 +157,19 @@ impl CompositorHandler for AppState {
         
         // Handle toplevel role sync & initial configure
         self.sync_window_role(surface);
+        if !self.unmapped_apps.is_empty() {
+            let id = self.space.elements()
+                .find(|w| w.wl_surface().is_some_and(|s| &*s == surface))
+                .map(window_protocol_id);
+            if let Some(id) = id.filter(|id| self.unmapped_apps.contains(id)) {
+                if smithay::backend::renderer::utils::with_renderer_surface_state(surface, |st| st.buffer().is_some())
+                    .unwrap_or(false)
+                {
+                    self.unmapped_apps.remove(&id);
+                    self.map_app(id);
+                }
+            }
+        }
         let found = self.space.elements()
             .find(|w| w.wl_surface().map(|s| &*s == surface).unwrap_or(false))
             .cloned();
@@ -289,5 +260,50 @@ impl DmabufHandler for AppState {
             dmabuf.format()
         );
         let _ = notifier.successful::<AppState>();
+    }
+}
+
+impl AppState {
+    // A configure-only helper must never take focus or reset the visible app's opacity.
+    fn map_app(&mut self, id: u32) {
+        self.needs_redraw = true;
+        if self.splash.is_some() {
+            self.splash_candidate = Some(id);
+            return;
+        }
+        let replacing = self.active_app.replace(id).is_some();
+        self.launch_origin_active = self.launch_origin.is_some();
+        self.open_over_splash = false;
+        if let Some(o) = self.launch_origin {
+            self.icon_rects.insert(id, o);
+        }
+        // In-app windows replace their parent in place, without exposing Home.
+        self.anims.app_open = Spring::new(if replacing && self.launch_card.is_none() { 1.0 } else { 0.0 });
+        // A launch card still growing: the app takes over its zoom where it is (same
+        // spring, same pace); a full-size card: the app fades in over it
+        if let Some(c) = self.launch_card.as_ref() {
+            if c.grow.value < 0.97 && !crate::hardware_bridge::reduce_motion() {
+                self.launch_origin = Some(c.origin);
+                self.launch_origin_active = true;
+                self.open_over_splash = false;
+                self.anims.app_open = Spring { value: c.grow.value, velocity: c.grow.velocity, target: 1.0 };
+            } else {
+                self.launch_origin_active = false;
+                self.open_over_splash = true;
+            }
+        }
+        // The shell's launch screen grows out of the icon in 0.32 s: an app slower than
+        // that replaces the (full-screen) launch screen in place instead of zooming again
+        else if self.launch_origin_active
+            && self
+                .launch_origin_at
+                .map(|t| t.elapsed() > std::time::Duration::from_millis(250))
+                .unwrap_or(false)
+        {
+            self.launch_origin_active = false;
+            self.open_over_splash = true;
+        }
+        self.anims.app_open.target = 1.0;
+        self.needs_redraw = true;
     }
 }

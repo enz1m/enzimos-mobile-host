@@ -114,6 +114,7 @@ impl AppState {
             .elements()
             .filter(|w| window_shell_role(w) == ShellRole::App)
             .map(window_protocol_id)
+            .filter(|id| !self.unmapped_apps.contains(id))
             .collect();
         let ghost_ids: Vec<u32> = self.ghosts.iter().map(|g| g.id).collect();
         self.app_mru
