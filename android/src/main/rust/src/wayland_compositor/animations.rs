@@ -29,7 +29,13 @@ impl WaylandCompositor {
 
         // Crisp iOS/Android spring constants (stiffness=290, damping=29 -> ~240ms settle, zero bounce)
         if !self.state.anims.shade_dragging {
-            self.state.anims.shade.step(dt, 290.0, 29.0);
+            let shade = &mut self.state.anims.shade;
+            let visible = shade.value > 0.002;
+            shade.step(dt, 290.0, 29.0);
+            // Reset the prewarmed panel only once it is out of sight, including Back closes.
+            if visible && shade.target == 0.0 && shade.value <= 0.002 {
+                hardware_bridge::send_gesture("shade_hidden");
+            }
         }
         if !self.state.anims.drawer_dragging {
             self.state.anims.drawer.step(dt, 300.0, 29.5);

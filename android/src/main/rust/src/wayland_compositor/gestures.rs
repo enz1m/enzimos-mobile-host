@@ -140,6 +140,9 @@ impl WaylandCompositor {
             p >= 0.25 || v > 1.1
         };
         self.state.anims.shade.target = if keep_open { 1.0 } else { 0.0 };
+        if !keep_open && self.state.anims.shade.value <= 0.002 {
+            hardware_bridge::send_gesture("shade_hidden");
+        }
         hardware_bridge::send_gesture(if keep_open {
             "shade_opened"
         } else {
