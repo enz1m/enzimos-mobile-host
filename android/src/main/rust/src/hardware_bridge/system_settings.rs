@@ -77,6 +77,7 @@ const PROPS: &[&str] = &[
     "ro.build.version.security_patch",
     "ro.lineage.display.version",
     "service.adb.tcp.port",
+    "persist.adb.tcp.port",
     "persist.sys.timezone",
 ];
 
@@ -130,6 +131,8 @@ pub(crate) fn read_all() -> Vec<Item> {
          echo '#'; printf 'nfc=%s\\n' \"$(dumpsys nfc 2>/dev/null | grep -m1 -o 'mState=[a-z_]*' | cut -d= -f2)\"; \
          printf 'location=%s\\n' \"$(cmd location is-location-enabled 2>/dev/null | grep -o -E -m1 'true|false')\"; \
          printf 'data_saver=%s\\n' \"$(cmd netpolicy get restrict-background 2>/dev/null | grep -o -E 'enabled|disabled')\"; \
+         printf 'adb_tls_port=%s\\n' \"$(dumpsys adb 2>/dev/null | sed -n 's/^[[:space:]]*tls_port=\\([0-9]*\\)$/\\1/p' | head -1)\"; \
+         if listeners=$(ss -ltnp 2>/dev/null); then printf 'adb_listeners=%s\\n' \"$(echo \"$listeners\" | awk '/\"adbd\"/ {{sub(/^.*:/, \"\", $4); print $4}}' | tr '\\n' ' ')\"; fi; \
          printf 'refresh_rates=%s\\n' \"$(dumpsys display 2>/dev/null | grep -m1 -o 'supportedRefreshRates \\[[^]]*\\]')\"; {props}{features}{screens}wait"
     );
     parse(&run_su(&script).unwrap_or_default())
@@ -171,13 +174,15 @@ fn parse(out: &str) -> Vec<Item> {
                 || k == "location"
                 || k == "data_saver"
                 || k == "refresh_rates"
+                || k == "adb_tls_port"
+                || k == "adb_listeners"
                 || k.starts_with("prop/")
                 || k.starts_with("feature/")
                 || k.starts_with("screen/")
             {
                 items.push(Item { key: k.to_owned(), value });
             }
-        } else if KEYS.iter().any(|(t, n, _)| *t == table && *n == k) {
+        } else if (table == "global" && k == "adb_wifi_enabled") || KEYS.iter().any(|(t, n, _)| *t == table && *n == k) {
             items.push(Item { key: format!("{table}/{k}"), value: v.trim().to_owned() });
         }
     }
