@@ -62,7 +62,7 @@ impl SurfaceManager {
             let p = sw_p.clamp(0.0, 1.0);
             if let Some((from_id, from)) = a.switcher_from.filter(|(fid, _)| fid == id) {
                 let _ = from_id;
-                let t = ease(p);
+                let t = a.switcher_arrival.value.clamp(0.0, 1.0) as f64;
                 x = from.0 + (sx - from.0) * t;
                 y = from.1 + (sy - from.1) * t;
                 sc = from.2 + (ss - from.2) * t;

@@ -113,6 +113,8 @@ pub struct ShellAnimations {
     /// Carousel scroll position in card units (0 = most recent app in focus)
     pub switcher_scroll: Spring,
     pub switcher_scroll_dragging: bool,
+    /// Settle the live card independently of the neighbour preview.
+    pub switcher_arrival: Spring,
     /// Transform the entering card started from (x, y, scale) when opened from a live home-swipe
     pub switcher_from: Option<(u32, (f64, f64, f64))>,
     /// Card the switcher is collapsing into (None = closing to Home)
@@ -153,6 +155,7 @@ impl Default for ShellAnimations {
             switcher_armed: Spring::new(0.0),
             switcher_scroll: Spring::new(0.0),
             switcher_scroll_dragging: false,
+            switcher_arrival: Spring::new(1.0),
             switcher_from: None,
             switcher_closing_to: None,
             card_dismiss: None,

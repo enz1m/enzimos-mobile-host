@@ -158,6 +158,7 @@ impl WaylandCompositor {
             && a.close_icon_from.is_none()
             && a.osk.is_settled()
             && a.switcher.is_settled()
+            && a.switcher_arrival.is_settled()
             && a.switcher_armed.is_settled()
             && a.switcher_scroll.is_settled())
             || self.state.back_ind.is_some()

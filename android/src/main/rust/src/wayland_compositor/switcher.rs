@@ -6,6 +6,7 @@ impl WaylandCompositor {
     pub(crate) fn tick_switcher(&mut self, dt: f32) {
         let a = &mut self.state.anims;
         a.switcher.step(dt, 330.0, 33.0);
+        a.switcher_arrival.step(dt, 330.0, 33.0);
         a.switcher_armed.step(dt, 380.0, 36.0);
         if !a.switcher_scroll_dragging {
             a.switcher_scroll.step(dt, 260.0, 30.0);
@@ -104,6 +105,11 @@ impl WaylandCompositor {
         let st = &mut self.state;
         let a = &mut st.anims;
         a.switcher_from = from;
+        // The neighbours may already be fully visible. The live card starts moving only at lift.
+        if from.is_some() {
+            a.switcher_arrival = crate::compositor::Spring::new(0.0);
+            a.switcher_arrival.target = 1.0;
+        }
         a.switcher_closing_to = None;
         a.card_dismiss = None;
         if a.switcher.value < 0.05 {

@@ -399,7 +399,7 @@ fn android_main(app: AndroidApp) {
             && gesture_tracker.last_time.elapsed() >= Duration::from_millis(140)
         {
             let p = compositor.home_swipe_progress();
-            if p > 0.08 && p < 0.85 {
+            if p > 0.08 {
                 compositor.switcher_arm(true);
             }
         }

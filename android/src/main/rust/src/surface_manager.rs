@@ -388,7 +388,7 @@ impl SurfaceManager {
             let close_p = state.anims.close_icon.value.clamp(0.0, 1.0) as f64;
             let swipe_alpha = if closing {
                 (1.0 - ((close_p - 0.55).max(0.0) / 0.40)).clamp(0.0, 1.0) as f32
-            } else if armed_p > 0.01 || state.icon_rects.contains_key(&active_id) {
+            } else if !state.anims.home_swipe_committing {
                 1.0
             } else {
                 (1.0 - ((home_swipe_p - 0.60).max(0.0) / 0.40)).clamp(0.0, 1.0) as f32

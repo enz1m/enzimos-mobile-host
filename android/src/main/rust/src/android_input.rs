@@ -549,7 +549,10 @@ pub(super) const BACK_START: f64 = 14.0;
                                             // iOS: pausing mid-swipe arms the app switcher
                                             let slow = gestures.velocity_p.abs() < 0.55
                                                 && (step_dy.abs() / dt) < 220.0;
-                                            if p > 0.10 && p < 0.80 && slow {
+                                            if p <= 0.08 {
+                                                compositor.switcher_arm(false);
+                                                gestures.pause_since = None;
+                                            } else if p > 0.10 && slow {
                                                 let since = *gestures
                                                     .pause_since
                                                     .get_or_insert_with(std::time::Instant::now);

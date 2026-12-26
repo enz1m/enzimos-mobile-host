@@ -92,22 +92,15 @@ impl AppState {
         } else {
             0.90 + 0.10 * app_open_p
         };
-        let swipe_scale = 1.0 - 0.54 * home_swipe_p;
+        // Stop shrinking at carousel size. Further travel moves the card, never past the top.
+        let swipe_scale = 1.0 - (1.0 - SWITCHER_CARD_SCALE) * (home_swipe_p / 0.85).min(1.0);
         let shade_depth_scale = 1.0 - 0.045 * shade_p;
         let app_scale = launch_scale * swipe_scale * shade_depth_scale;
-        if home_swipe_p > 0.0 && a.home_swipe_dragging {
-            // Under the finger (iOS): the card's bottom edge moves exactly as far as the finger
-            // has (HOME_SWIPE_DIST dp per unit of progress), its centre follows the finger
-            // sideways; it shrinks around that. (Before, the bottom ran ~1.1x ahead of the finger.)
-            let bottom = status_h + content_h - home_swipe_p * crate::compositor::HOME_SWIPE_DIST;
-            let x = (1.0 - app_scale) * sw * 0.5 + a.home_swipe_dx as f64;
-            return (x, bottom - content_h * app_scale, app_scale);
-        }
         let dx_follow = a.home_swipe_dx as f64;
         let x = (1.0 - app_scale) * sw * 0.5 + dx_follow;
         // released (springing home / back to full screen, no finger): the same path, so nothing jumps
         let y = if home_swipe_p > 0.0 {
-            status_h + content_h - home_swipe_p * crate::compositor::HOME_SWIPE_DIST - content_h * app_scale
+            status_h + (content_h * (1.0 - app_scale) - home_swipe_p * HOME_SWIPE_DIST).max(0.0)
         } else {
             status_h + (1.0 - app_scale) * content_h * 0.38
         };
