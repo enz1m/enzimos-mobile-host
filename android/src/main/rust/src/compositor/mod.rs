@@ -353,6 +353,7 @@ pub struct AppState {
     pub cursor_shape_state: smithay::wayland::cursor_shape::CursorShapeManagerState,
     /// Whether bare-homescreen swipe up/down gestures are enabled (false while Settings/Phone/Messages or drag is active)
     pub home_gestures_enabled: bool,
+    pub banner_geometry: (i32, i32, i32),
     /// A drag up that closes the open shade must start below this y (logical px); the shell
     /// moves it down to the bottom strip while the shade's content scrolls
     pub shade_dismiss_from: f64,
@@ -570,6 +571,7 @@ impl AppState {
             android_fwd: Default::default(),
             cursor_shape_state: smithay::wayland::cursor_shape::CursorShapeManagerState::new::<Self>(display),
             home_gestures_enabled: true,
+            banner_geometry: (0, 0, SHELL_BANNER_H),
             shade_dismiss_from: 440.0,
             shade_tabs: true,
             home_exclusions: Vec::new(),
@@ -619,6 +621,36 @@ impl AppState {
         self.space.elements().any(|w| matches!(window_shell_role(w), ShellRole::Hud | ShellRole::HudWide))
     }
 
+    pub fn banner_contains(&self, x: f64, y: f64) -> bool {
+        let ((left, top), (width, height)) = self.geometry_for_role(ShellRole::Banner);
+        let shift = self.banner_geometry.1.min(0);
+        x >= (left + 12) as f64 && x < (left + width - 12) as f64
+            && y >= (top + (8 + shift).max(0)) as f64 && y < (top + height + shift) as f64
+    }
+
+    // Only the banner needs a configure, and only for a change of height.
+    pub fn place_banner(&mut self, x: i32, y: i32, height: i32) {
+        let ((_, _), (w, h)) = self.geometry_for_role(ShellRole::Home);
+        let old = self.banner_geometry;
+        self.banner_geometry = (x.clamp(-w, w), y.clamp(-h, h), height.clamp(1, h.max(1)));
+        let (pos, size) = self.geometry_for_role(ShellRole::Banner);
+        let windows: Vec<_> = self.space.elements()
+            .filter(|w| window_shell_role(w) == ShellRole::Banner).cloned().collect();
+        for window in windows {
+            self.space.map_element(window.clone(), pos, false);
+            if old.2 != size.1 {
+                if let Some(toplevel) = window.toplevel() {
+                    toplevel.with_pending_state(|state| {
+                        state.size = Some(size.into());
+                        state.bounds = Some(size.into());
+                    });
+                    toplevel.send_configure();
+                }
+            }
+        }
+        self.needs_redraw = true;
+    }
+
     /// A touch at (x, y) lands on the volume HUD (no system gestures start there)
     pub fn hud_contains(&self, x: f64, y: f64) -> bool {
         let on = |role| self.space.elements().any(|w| window_shell_role(w) == role);
@@ -628,7 +660,7 @@ impl AppState {
         (on(ShellRole::Hud) && inside(self.geometry_for_role(ShellRole::Hud)))
             || (on(ShellRole::HudWide) && inside(self.geometry_for_role(ShellRole::HudWide)))
             || (on(ShellRole::Preview) && inside(self.geometry_for_role(ShellRole::Preview)))
-            || (on(ShellRole::Banner) && inside(self.geometry_for_role(ShellRole::Banner)))
+            || (on(ShellRole::Banner) && self.banner_contains(x, y))
             || on(ShellRole::Prompt)
     }
 
@@ -676,7 +708,10 @@ impl AppState {
             ShellRole::SwitcherLabels => ((0, 0), (SWITCHER_LABEL_W, SWITCHER_LABEL_ROW_H * SWITCHER_LABEL_ROWS)),
             ShellRole::Hud => ((w - SHELL_HUD_W, SHELL_HUD_TOP), (SHELL_HUD_W, SHELL_HUD_H)),
             ShellRole::HudWide => ((w - SHELL_HUD_WIDE_W, SHELL_HUD_TOP), (SHELL_HUD_WIDE_W, SHELL_HUD_H)),
-            ShellRole::Banner => ((0, status_h), (w, SHELL_BANNER_H)),
+            ShellRole::Banner => {
+                let (x, y, height) = self.banner_geometry;
+                ((x, status_h + y.max(0)), (w, height))
+            }
             ShellRole::Preview => (
                 (SHELL_PREVIEW_MARGIN, h - SHELL_NAV_BAR_H - SHELL_PREVIEW_MARGIN - SHELL_PREVIEW_H),
                 (SHELL_PREVIEW_W, SHELL_PREVIEW_H),

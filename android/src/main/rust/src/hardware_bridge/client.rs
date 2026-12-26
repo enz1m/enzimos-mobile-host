@@ -491,6 +491,7 @@ pub(crate) fn handle_client(
                         .map_err(|e| e.to_string()),
                     BridgeCommand::SetHomeExclusions { rects } => wm_send(WmCommand::SetHomeExclusions(rects))
                         .map_err(|e| e.to_string()),
+                    BridgeCommand::BannerGeometry { x, y, height } => wm_send(WmCommand::BannerGeometry(x, y, height)).map_err(|e| e.to_string()),
                     BridgeCommand::SetShadeDismissFrom { y, tabs } => wm_send(WmCommand::SetShadeDismissFrom(y, tabs)).map_err(|e| e.to_string()),
                     BridgeCommand::SetHomeGestures { enabled } => wm_send(WmCommand::SetHomeGestures(enabled))
                         .map_err(|e| e.to_string()),

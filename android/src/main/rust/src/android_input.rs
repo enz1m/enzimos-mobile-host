@@ -94,6 +94,7 @@ pub(super) struct EdgeGestureTracker {
     pub(super) down_time: std::time::Instant,
     /// Unlock can restore Home or an app before the unlocking finger lifts.
     lock_touch: bool,
+    overlay_touch: bool,
     /// Relayout during a scroll must not turn it into a dismissal.
     shade_can_close: bool,
     /// The App Library list was scrolled to the very top when this touch began
@@ -124,6 +125,7 @@ impl Default for EdgeGestureTracker {
             edge_held: false,
             bars_dropped: false,
             lock_touch: false,
+            overlay_touch: false,
             shade_can_close: false,
             drawer_top_at_down: true,
         }
@@ -194,6 +196,7 @@ pub(super) const BACK_START: f64 = 14.0;
                         gestures.pause_since = None;
                         gestures.down_time = std::time::Instant::now();
                         gestures.bars_dropped = false;
+                        gestures.overlay_touch = compositor.hud_contains(x, y);
                         gestures.lock_touch = hardware_bridge::statusbar::locked();
                         gestures.shade_can_close = y >= compositor.shade_dismiss_from();
                         gestures.drawer_top_at_down = hardware_bridge::drawer_at_top();
@@ -298,7 +301,7 @@ pub(super) const BACK_START: f64 = 14.0;
                                                 && home_gestures
                                                 && !compositor.in_home_exclusion(sx, sy);
                                             // 0. The volume HUD takes its own touches (its slider)
-                                            if compositor.hud_contains(sx, sy) {
+                                            if gestures.overlay_touch {
                                             }
                                             // 1. Top-edge drag DOWN (anywhere) OR drag DOWN anywhere on bare Homescreen -> Control Center!
                                             // (from the top edge's right half: notifications)
@@ -641,7 +644,7 @@ pub(super) const BACK_START: f64 = 14.0;
                                         compositor.touch_down(sx, sy, ptr.pointer_id());
                                         compositor.touch_up(x, y, ptr.pointer_id());
                                     }
-                                } else if on_bare_home && moved_past_slop {
+                                } else if on_bare_home && moved_past_slop && !gestures.overlay_touch {
                                     compositor.touch_cancel();
                                 } else {
                                     compositor.touch_up(x, y, ptr.pointer_id());

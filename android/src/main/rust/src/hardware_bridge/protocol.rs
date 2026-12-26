@@ -75,6 +75,8 @@ pub struct NotificationItem {
     /// Android's importance: 1 min, 2 low (silent), 3 default, 4 high; 0 unknown
     #[serde(default)]
     pub importance: i32,
+    #[serde(default)]
+    pub progress: Option<u8>,
     /// A tap has something to open (its content intent)
     #[serde(default = "default_true_intent")]
     pub has_intent: bool,
@@ -179,6 +181,7 @@ pub enum WmCommand {
     /// Keyboard slide target: up (true) / away (false)
     OskSlide(bool),
     SetHomeGestures(bool),
+    BannerGeometry(i32, i32, i32),
     /// Drags up closing the shade start below this y (logical px)
     /// (dismiss-from y, the shade has Control / Notifications tabs)
     SetShadeDismissFrom(f32, bool),
@@ -502,6 +505,7 @@ pub(crate) enum BridgeCommand {
     DrawerOpen,
     DrawerClose,
     SetHomeGestures { enabled: bool },
+    BannerGeometry { x: i32, y: i32, height: i32 },
     SetShadeDismissFrom {
         y: f32,
         #[serde(default)]

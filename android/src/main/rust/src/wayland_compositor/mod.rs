@@ -325,6 +325,7 @@ impl WaylandCompositor {
                 WmCommand::SetHomeGestures(enabled) => {
                     self.state.home_gestures_enabled = enabled;
                 }
+                WmCommand::BannerGeometry(x, y, height) => self.state.place_banner(x, y, height),
                 WmCommand::SetShadeDismissFrom(y, tabs) => {
                     self.state.shade_dismiss_from = y as f64;
                     self.state.shade_tabs = tabs;

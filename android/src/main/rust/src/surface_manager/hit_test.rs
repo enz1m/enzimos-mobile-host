@@ -160,6 +160,7 @@ impl SurfaceManager {
             return Some(hit);
         }
         for w in state.space.elements() {
+            if window_shell_role(w) == ShellRole::Banner && !state.banner_contains(x, y) { continue; }
             if matches!(window_shell_role(w), ShellRole::Hud | ShellRole::HudWide | ShellRole::Preview | ShellRole::Banner) {
                 if let Some(hit) = Self::hit_test_window(state, w, x, y) {
                     return Some(hit);

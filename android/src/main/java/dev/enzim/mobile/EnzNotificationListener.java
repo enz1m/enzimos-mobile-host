@@ -120,7 +120,8 @@ public class EnzNotificationListener extends NotificationListenerService {
                     if (EnzAppCalls.onCallScreen(this, sbn)) continue;
                     Bundle ex = n.extras;
                     CharSequence titleCs = ex.getCharSequence(Notification.EXTRA_TITLE);
-                    CharSequence textCs = ex.getCharSequence(Notification.EXTRA_TEXT);
+                    CharSequence textCs = ex.getCharSequence(Notification.EXTRA_BIG_TEXT);
+                    if (textCs == null || textCs.length() == 0) textCs = ex.getCharSequence(Notification.EXTRA_TEXT);
                     String title = titleCs != null ? titleCs.toString().trim() : "";
                     String text = textCs != null ? textCs.toString().trim() : "";
                     boolean blank = title.isEmpty() && text.isEmpty();
@@ -153,6 +154,11 @@ public class EnzNotificationListener extends NotificationListenerService {
                     obj.put("app", appLabel);
                     obj.put("title", title.isEmpty() ? appLabel : title);
                     obj.put("text", text);
+                    int max = ex.getInt(Notification.EXTRA_PROGRESS_MAX, 0);
+                    if (max > 0 && !ex.getBoolean(Notification.EXTRA_PROGRESS_INDETERMINATE, false)) {
+                        long value = ex.getInt(Notification.EXTRA_PROGRESS, 0);
+                        obj.put("progress", Math.max(0, Math.min(100, value * 100 / max)));
+                    }
                     obj.put("when", sbn.getPostTime() / 1000);
                     obj.put("key", sbn.getKey());
                     obj.put("clearable", sbn.isClearable());
