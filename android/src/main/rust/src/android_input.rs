@@ -92,6 +92,8 @@ pub(super) struct EdgeGestureTracker {
     pub(super) pause_since: Option<std::time::Instant>,
     /// Touch-down time (long-press detection in the switcher)
     pub(super) down_time: std::time::Instant,
+    /// Relayout during a scroll must not turn it into a dismissal.
+    shade_can_close: bool,
     /// The App Library list was scrolled to the very top when this touch began
     pub(super) drawer_top_at_down: bool,
     /// Android's edge hold-off: a touch that began in a side strip over an app isn't given to the
@@ -119,6 +121,7 @@ impl Default for EdgeGestureTracker {
             down_time: std::time::Instant::now(),
             edge_held: false,
             bars_dropped: false,
+            shade_can_close: false,
             drawer_top_at_down: true,
         }
     }
@@ -188,6 +191,7 @@ pub(super) const BACK_START: f64 = 14.0;
                         gestures.pause_since = None;
                         gestures.down_time = std::time::Instant::now();
                         gestures.bars_dropped = false;
+                        gestures.shade_can_close = y >= compositor.shade_dismiss_from();
                         gestures.drawer_top_at_down = hardware_bridge::drawer_at_top();
                         gestures.edge_held = false;
                         // a touch outside the volume HUD closes it (and goes on to what's under it,
@@ -315,11 +319,11 @@ pub(super) const BACK_START: f64 = 14.0;
                                             // and the Brightness slider work smoothly without interference!
                                             // (in the middle notifications swipe away sideways; along the bottom
                                             // strip a flick switches tabs again, when there are tabs)
-                                            else if shade_open
+                                            else if shade_open && compositor.shade_tabs()
                                                 && (sx <= 24.0
                                                     || sx >= screen_w - 24.0
                                                     || sy <= 140.0
-                                                    || (compositor.shade_tabs() && sy >= screen_h - 120.0))
+                                                    || sy >= screen_h - 120.0)
                                                 && dx.abs() >= 32.0
                                                 && dx.abs() > dy.abs() * 1.35
                                             {
@@ -333,7 +337,7 @@ pub(super) const BACK_START: f64 = 14.0;
                                             }
                                             // 2b. Shade open: drag UP from lower scrim or bottom bar -> interactive dismiss
                                             else if shade_open
-                                                && sy >= compositor.shade_dismiss_from()
+                                                && gestures.shade_can_close
                                                 && dy <= -TOUCH_SLOP
                                                 && (-dy) > dx.abs() * 1.1
                                             {
@@ -435,7 +439,7 @@ pub(super) const BACK_START: f64 = 14.0;
                                             // 6. Left/Right edge swipe inward -> Back (not when Shade is open, since
                                             // horizontal flick switches tabs): the bubble follows the finger out of the
                                             // edge and Back comes on release once it is armed (pulled past BACK_COMMIT)
-                                            else if !shade_open
+                                            else if (!shade_open || !compositor.shade_tabs())
                                                 && ((sx <= BACK_EDGE && dx >= BACK_START)
                                                     || (sx >= screen_w - BACK_EDGE && dx <= -BACK_START))
                                                 && dx.abs() > dy.abs() * 1.25
