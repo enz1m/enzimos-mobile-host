@@ -18,6 +18,10 @@ static STDIN: Mutex<Option<std::fs::File>> = Mutex::new(None);
 // Fail closed until the shell connects. Replay the state after a helper restart.
 static LOCKED: AtomicBool = AtomicBool::new(true);
 
+pub(crate) fn locked() -> bool {
+    LOCKED.load(Ordering::SeqCst)
+}
+
 pub(crate) fn keyguard(locked: bool) {
     LOCKED.store(locked, Ordering::SeqCst);
     answer(if locked { "keyguard locked" } else { "keyguard unlocked" });

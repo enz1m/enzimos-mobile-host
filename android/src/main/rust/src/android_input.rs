@@ -92,6 +92,8 @@ pub(super) struct EdgeGestureTracker {
     pub(super) pause_since: Option<std::time::Instant>,
     /// Touch-down time (long-press detection in the switcher)
     pub(super) down_time: std::time::Instant,
+    /// Unlock can restore Home or an app before the unlocking finger lifts.
+    lock_touch: bool,
     /// Relayout during a scroll must not turn it into a dismissal.
     shade_can_close: bool,
     /// The App Library list was scrolled to the very top when this touch began
@@ -121,6 +123,7 @@ impl Default for EdgeGestureTracker {
             down_time: std::time::Instant::now(),
             edge_held: false,
             bars_dropped: false,
+            lock_touch: false,
             shade_can_close: false,
             drawer_top_at_down: true,
         }
@@ -191,6 +194,7 @@ pub(super) const BACK_START: f64 = 14.0;
                         gestures.pause_since = None;
                         gestures.down_time = std::time::Instant::now();
                         gestures.bars_dropped = false;
+                        gestures.lock_touch = hardware_bridge::statusbar::locked();
                         gestures.shade_can_close = y >= compositor.shade_dismiss_from();
                         gestures.drawer_top_at_down = hardware_bridge::drawer_at_top();
                         gestures.edge_held = false;
@@ -279,10 +283,14 @@ pub(super) const BACK_START: f64 = 14.0;
                                     );
 
                                     match gestures.active {
+                                        ActiveGesture::None if gestures.lock_touch && !hardware_bridge::statusbar::locked() => {
+                                            compositor.touch_cancel();
+                                            gestures.active = ActiveGesture::Consumed;
+                                        }
                                         ActiveGesture::None => {
                                             let shade_open = compositor.is_shade_open();
                                             let drawer_open = compositor.is_drawer_open();
-                                            let home_gestures = compositor.home_gestures_enabled();
+                                            let home_gestures = !gestures.lock_touch && compositor.home_gestures_enabled();
                                             let on_bare_home = !shade_open
                                                 && !drawer_open
                                                 && !compositor.has_active_app()
