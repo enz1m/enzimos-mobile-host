@@ -116,7 +116,7 @@ fn android_main(app: AndroidApp) {
     // the bridge wakes it for WM commands, and Android wakes it for input. We only render
     // when something changed or an animation is running (no more 120Hz idle redraws).
     hardware_bridge::set_main_waker(app.create_waker());
-    let fd_ack = spawn_wayland_fd_watcher(compositor.poll_fds(), app.create_waker());
+    let fd_ack = spawn_wayland_fd_watcher(compositor.poll_fds());
     // The render loop runs at Android's urgent-display priority (as HWUI's RenderThread and
     // SurfaceFlinger do): at normal priority background work took the CPU from it now and then
     // and a gesture frame missed its refresh

@@ -7,7 +7,6 @@ use super::*;
 /// still-readable fd can never spin this thread.
 pub(super) fn spawn_wayland_fd_watcher(
     fds: Vec<std::os::unix::io::RawFd>,
-    waker: android_activity::AndroidAppWaker,
 ) -> crossbeam_channel::Sender<()> {
     let (ack_tx, ack_rx) = crossbeam_channel::bounded::<()>(1);
     std::thread::Builder::new()
@@ -22,7 +21,8 @@ pub(super) fn spawn_wayland_fd_watcher(
                 break;
             }
             if r > 0 {
-                waker.wake();
+                // (not a waker of its own: this thread can outlive the loop, whose looper is then gone)
+                crate::hardware_bridge::wake_main();
                 // Wait until the main loop dispatched (or 50ms safety timeout)
                 let _ = ack_rx.recv_timeout(Duration::from_millis(50));
             } else if r < 0 {
