@@ -52,8 +52,20 @@ impl CompositorHandler for AppState {
         }
 
         
+        let prev_surface_state = smithay::backend::renderer::utils::with_renderer_surface_state(surface, |st| {
+            (st.buffer_size().map(|s| (s.w, s.h)), st.current_commit())
+        });
         // First, call the buffer handler
         smithay::backend::renderer::utils::on_commit_buffer_handler::<Self>(surface);
+        let cur_surface_state = smithay::backend::renderer::utils::with_renderer_surface_state(surface, |st| {
+            (st.buffer_size().map(|s| (s.w, s.h)), st.current_commit())
+        });
+        let back_reaction = match (prev_surface_state, cur_surface_state) {
+            (Some((prev_size, prev_commit)), Some((cur_size, cur_commit))) => {
+                commit_counts_as_back_reaction(prev_size, cur_size, cur_commit != prev_commit)
+            }
+            _ => false,
+        };
         // a window on the nested desktop: its frame goes there
         if !self.forwarded.is_empty() {
             crate::forward_host::on_commit(self, surface);
@@ -149,7 +161,7 @@ impl CompositorHandler for AppState {
                         }
                     }
                 }
-                if self.active_app == Some(window_protocol_id(&window)) {
+                if back_reaction && self.active_app == Some(window_protocol_id(&window)) {
                     self.active_app_commit = now;
                 }
             }
@@ -307,5 +319,49 @@ impl AppState {
         if self.open_over_splash { self.anims.app_open = Spring::new(1.0); }
         self.anims.app_open.target = 1.0;
         self.needs_redraw = true;
+    }
+}
+
+/// Whether an active-app surface commit counts as a reaction to Back (`Alt+Left`):
+/// bufferless commits (configure acks, frame requests) and size-changing resize commits
+/// (such as the app expanding back after the keyboard closes) do not.
+pub(crate) fn commit_counts_as_back_reaction(
+    prev_size: Option<(i32, i32)>,
+    cur_size: Option<(i32, i32)>,
+    commit_changed: bool,
+) -> bool {
+    commit_changed && cur_size.is_some() && prev_size == cur_size
+}
+
+#[cfg(test)]
+mod tests {
+    use super::commit_counts_as_back_reaction;
+
+    #[test]
+    fn back_reaction_ignores_resize_and_bufferless_commits() {
+        // Same-size redraw after Alt+Left counts as handling Back.
+        assert!(commit_counts_as_back_reaction(
+            Some((1080, 2244)),
+            Some((1080, 2244)),
+            true,
+        ));
+        // Resize commit right after keyboard hides does not cancel Back fallback.
+        assert!(!commit_counts_as_back_reaction(
+            Some((1080, 1440)),
+            Some((1080, 2244)),
+            true,
+        ));
+        // Initial buffer attach (no previous size) does not count.
+        assert!(!commit_counts_as_back_reaction(
+            None,
+            Some((1080, 2244)),
+            true,
+        ));
+        // Bufferless configure ack / frame callback commit does not count.
+        assert!(!commit_counts_as_back_reaction(
+            Some((1080, 2244)),
+            Some((1080, 2244)),
+            false,
+        ));
     }
 }

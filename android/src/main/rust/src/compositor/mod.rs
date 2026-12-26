@@ -904,11 +904,16 @@ impl AppState {
             // half-height card in the app switcher until it wakes)
             let size = if self.active_app == Some(id) { self.app_size_at(s) } else { self.app_full_size_at(s) };
             if let Some(toplevel) = window.toplevel() {
-                toplevel.with_pending_state(|state| {
-                    state.size = Some(size.into());
-                    state.bounds = Some(size.into());
+                let changed = toplevel.with_pending_state(|state| {
+                    let target = Some(size.into());
+                    let changed = state.size != target || state.bounds != target;
+                    state.size = target;
+                    state.bounds = target;
+                    changed
                 });
-                toplevel.send_configure();
+                if changed {
+                    toplevel.send_configure();
+                }
             }
         }
         // Also re-constrain any currently open grabbed xdg_popups so dropdowns (like Weather Search)
