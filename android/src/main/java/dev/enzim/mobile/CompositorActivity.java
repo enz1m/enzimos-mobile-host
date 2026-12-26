@@ -73,6 +73,15 @@ public class CompositorActivity extends NativeActivity {
         } catch (Throwable ignored) {}
     }
 
+    /** The battery's level and charging, for phones that keep its files from apps (EnzBattery.state) */
+    public static int batteryState() {
+        try {
+            return EnzBattery.state(EnzServices.ctx());
+        } catch (Throwable t) {
+            return -1;
+        }
+    }
+
     /** Phone services request (JSON in, JSON out); see EnzServices */
     public static String serviceRequest(String json) {
         return EnzServices.svc(json);

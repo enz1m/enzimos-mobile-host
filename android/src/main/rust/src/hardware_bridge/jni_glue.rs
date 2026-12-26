@@ -275,3 +275,8 @@ pub(crate) fn service_request(request: &str) -> Result<String, String> {
     let s: String = env.get_string(&jstr).map_err(|e| format!("JNI string: {e}"))?.into();
     Ok(s)
 }
+
+/// The battery from Android's battery service (CompositorActivity.batteryState)
+pub(crate) fn android_battery() -> Option<i32> {
+    call_activity_static_ret("batteryState", "()I", &[]).ok()?.i().ok()
+}

@@ -1,6 +1,9 @@
 package dev.enzim.mobile;
 
 import android.content.Context;
+import android.content.Intent;
+import android.content.IntentFilter;
+import android.os.BatteryManager;
 
 import org.json.JSONObject;
 
@@ -17,6 +20,18 @@ import java.util.regex.Pattern;
  */
 final class EnzBattery {
     private EnzBattery() {}
+
+    /** The battery as Android has it: its level in percent, + 256 while it charges or is full; -1 unknown */
+    static int state(Context c) {
+        if (c == null) return -1;
+        Intent b = c.registerReceiver(null, new IntentFilter(Intent.ACTION_BATTERY_CHANGED));
+        if (b == null) return -1;
+        int level = b.getIntExtra(BatteryManager.EXTRA_LEVEL, -1), scale = b.getIntExtra(BatteryManager.EXTRA_SCALE, 100);
+        if (level < 0 || scale <= 0) return -1;
+        int status = b.getIntExtra(BatteryManager.EXTRA_STATUS, 0);
+        boolean charging = status == BatteryManager.BATTERY_STATUS_CHARGING || status == BatteryManager.BATTERY_STATUS_FULL;
+        return Math.min(100, Math.round(level * 100f / scale)) + (charging ? 256 : 0);
+    }
 
     private static int num(String text, String key, int fallback) {
         Matcher m = Pattern.compile(Pattern.quote(key) + "\\s*:?\\s*(-?\\d+)").matcher(text);
