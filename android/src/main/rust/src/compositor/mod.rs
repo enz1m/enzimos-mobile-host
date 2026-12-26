@@ -683,6 +683,28 @@ impl AppState {
             .any(|w| window_shell_role(w) == ShellRole::Osk)
     }
 
+    pub fn keyboard_inset(&self) -> i32 {
+        let base = app_bottom_inset();
+        if !self.has_osk_mapped() { return base; }
+        let travel = SHELL_NAV_BAR_H + SHELL_OSK_H - base;
+        base + (travel as f32 * self.anims.osk.value.clamp(0., 1.)).round() as i32
+    }
+
+    // Only the foreground client resizes during the slide. Avoid remapping the
+    // stack and reconfiguring every background window each animation frame.
+    pub fn resize_for_keyboard(&self) {
+        let Some(id) = self.active_app else { return };
+        if self.forwarded.contains_key(&id) { return; }
+        if let Some(top) = self.find_app_window(id).and_then(|w| w.toplevel().cloned()) {
+            let size = self.app_size_at(self.window_scale(id)).into();
+            top.with_pending_state(|state| {
+                state.size = Some(size);
+                state.bounds = Some(size);
+            });
+            top.send_pending_configure();
+        }
+    }
+
     /// Compute the logical (position, size) for each mobile shell role.
     /// Home, Shade, and Drawer are full-screen (0,0 -> w,h) so wallpaper & frosted glass extend
     /// seamlessly behind the transparent StatusBar and NavBar!
@@ -691,10 +713,7 @@ impl AppState {
     pub fn geometry_for_role(&self, role: ShellRole) -> ((i32, i32), (i32, i32)) {
         let (w, h) = self.screen_size;
         let status_h = effective_status_bar_h();
-        // (a keyboard sliding away no longer takes room: apps grow under it as it leaves)
-        let osk_h = if self.has_osk_mapped() && self.anims.osk.target > 0.5 { SHELL_OSK_H } else { 0 };
-        // The keyboard sits above the nav bar's strip, so with it open apps stop above both
-        let bottom = if osk_h > 0 { SHELL_NAV_BAR_H + osk_h } else { app_bottom_inset() };
+        let bottom = self.keyboard_inset();
         let app_h = (h - status_h - bottom).max(160);
         match role {
             ShellRole::StatusBar => ((0, 0), (w, status_h)),

@@ -132,15 +132,23 @@ impl WaylandCompositor {
             }
             self.state.anims.app_open.step(dt, 340.0, 31.0);
         }
+        let old_inset = self.state.keyboard_inset();
         if self.state.has_osk_mapped() && !self.state.osk_has_buffer() {
             // hold at 0 until the keyboard's first frame (see osk_has_buffer)
             self.state.anims.osk.value = 0.0;
             self.state.anims.osk.velocity = 0.0;
-        } else if self.state.anims.osk.target < 0.5 {
-            // going away: a softer spring (the keyboard is seen sliding down, not just gone)
-            self.state.anims.osk.step(dt, 300.0, 35.0);
+        } else if hardware_bridge::reduce_motion() {
+            self.state.anims.osk = crate::compositor::Spring::new(self.state.anims.osk.target);
         } else {
-            self.state.anims.osk.step(dt, 560.0, 40.0);
+            let spring = &mut self.state.anims.osk;
+            let rate = if spring.target < 0.5 { 36.0 } else { 28.0 };
+            let steps = (dt / 0.006).ceil().clamp(1., 6.) as usize;
+            for _ in 0..steps {
+                spring.step(dt / steps as f32, rate * rate, 1.9 * rate);
+            }
+        }
+        if old_inset != self.state.keyboard_inset() {
+            self.state.resize_for_keyboard();
         }
         self.tick_switcher(dt);
         let a = &mut self.state.anims;
