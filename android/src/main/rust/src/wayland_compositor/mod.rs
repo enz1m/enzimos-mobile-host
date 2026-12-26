@@ -197,8 +197,9 @@ impl WaylandCompositor {
                         }
                     } else {
                         // No app: the shell's own views (Settings pages, Phone, sheets) handle Back.
-                        // Android's edge-swipe back arrives here as KEYCODE_BACK.
-                        hardware_bridge::send_gesture("swipe_back");
+                        // Android's edge-swipe back arrives here as KEYCODE_BACK. (Not "swipe_back": the shell
+                        // hands that one back here when it has nothing to close.)
+                        hardware_bridge::send_gesture("shell_back");
                     }
                 }
                 WmCommand::Focus(id) => {
