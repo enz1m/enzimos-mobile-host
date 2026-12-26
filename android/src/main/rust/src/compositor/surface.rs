@@ -280,7 +280,7 @@ impl AppState {
         // In-app windows replace their parent in place, without exposing Home.
         self.anims.app_open = Spring::new(if replacing && self.launch_card.is_none() { 1.0 } else { 0.0 });
         // A launch card still growing: the app takes over its zoom where it is (same
-        // spring, same pace); a full-size card: the app fades in over it
+        // spring, same pace); a full-size card is replaced in place
         if let Some(c) = self.launch_card.as_ref() {
             if c.grow.value < 0.97 && !crate::hardware_bridge::reduce_motion() {
                 self.launch_origin = Some(c.origin);
@@ -292,7 +292,7 @@ impl AppState {
                 self.open_over_splash = true;
             }
         }
-        // The shell's launch screen grows out of the icon in 0.32 s: an app slower than
+        // The launch card grows out of the icon in 0.24 s: an app slower than
         // that replaces the (full-screen) launch screen in place instead of zooming again
         else if self.launch_origin_active
             && self
@@ -303,6 +303,8 @@ impl AppState {
             self.launch_origin_active = false;
             self.open_over_splash = true;
         }
+        // Blending the first frame with the splash puts its icon over app content.
+        if self.open_over_splash { self.anims.app_open = Spring::new(1.0); }
         self.anims.app_open.target = 1.0;
         self.needs_redraw = true;
     }

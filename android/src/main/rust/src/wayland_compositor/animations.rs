@@ -85,7 +85,7 @@ impl WaylandCompositor {
         if let Some(c) = self.state.launch_card.as_mut() {
             // a fixed ease-out (cubic, like the shell's old one): a spring's tail left the far
             // edge creeping in for ~0.15 s
-            const GROW_S: f32 = 0.38;
+            const GROW_S: f32 = 0.24;
             let t = (c.born.elapsed().as_secs_f32() / GROW_S).min(1.0);
             c.grow = if t >= 1.0 {
                 crate::compositor::Spring::new(1.0)
