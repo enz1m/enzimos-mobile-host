@@ -13,7 +13,7 @@ impl WaylandCompositor {
         if q.back().is_some_and(|b| t_ns <= b.0) {
             return;
         }
-        q.push_back((t_ns, progress.clamp(0.0, 1.0), dx));
+        q.push_back((t_ns, progress.max(0.0), dx));
         while q.len() > 2 && t_ns - q.front().map_or(t_ns, |f| f.0) > 120_000_000 {
             q.pop_front();
         }
@@ -50,13 +50,13 @@ impl WaylandCompositor {
             return Some((last.1, last.2)); // the finger has stopped
         }
         let ahead = since.min(gap).min(10_000_000) as f32 / gap as f32;
-        Some(((last.1 + (last.1 - prev.1) * ahead).clamp(0.0, 1.0), last.2 + (last.2 - prev.2) * ahead))
+        Some(((last.1 + (last.1 - prev.1) * ahead).max(0.0), last.2 + (last.2 - prev.2) * ahead))
     }
 
     pub(crate) fn home_swipe_update(&mut self, progress: f32, dx: f32, velocity: f32) {
         self.state.anims.home_swipe_dragging = true;
         self.state.anims.home_swipe_committing = false;
-        self.state.anims.home_swipe.value = progress.clamp(0.0, 1.0);
+        self.state.anims.home_swipe.value = progress.max(0.0);
         self.state.anims.home_swipe_dx = dx;
         self.state.anims.home_swipe.velocity = velocity;
     }

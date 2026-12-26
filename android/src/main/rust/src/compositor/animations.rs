@@ -97,6 +97,7 @@ pub struct ShellAnimations {
     pub home_swipe: Spring,
     pub home_swipe_dragging: bool,
     pub home_swipe_dx: f32,
+    pub home_grab: (f64, f64),
     /// The finger's recent (event time ns, progress, dx) during a home swipe: each frame shows
     /// it resampled to the frame's time (`resample_home_swipe`), not the last event that happened
     /// to arrive (events come in uneven batches: the card stalled a frame, then jumped two)
@@ -144,6 +145,7 @@ impl Default for ShellAnimations {
             home_swipe: Spring::new(0.0),
             home_swipe_dragging: false,
             home_swipe_dx: 0.0,
+            home_grab: (0.0, 0.0),
             home_swipe_samples: std::collections::VecDeque::new(),
             home_swipe_committing: false,
             app_open: Spring::new(1.0),

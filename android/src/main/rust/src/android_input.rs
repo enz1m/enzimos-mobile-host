@@ -416,7 +416,8 @@ pub(super) const BACK_START: f64 = 14.0;
                                                         hardware_bridge::send_gesture("osk_hide");
                                                     }
                                                     gestures.active = ActiveGesture::HomeSwipe;
-                                                    let p = (-dy / HOME_SWIPE_DIST).clamp(0.0, 1.0) as f32;
+                                                    compositor.state.anims.home_grab = (sx, sy);
+                                                    let p = (-dy / HOME_SWIPE_DIST).max(0.0) as f32;
                                                     let v = (-step_dy / HOME_SWIPE_DIST / dt) as f32;
                                                     gestures.velocity_p = v;
                                                     compositor.home_swipe_update(p, dx as f32, v);
@@ -536,7 +537,7 @@ pub(super) const BACK_START: f64 = 14.0;
                                             };
                                         }
                                         ActiveGesture::HomeSwipe => {
-                                            let p = (-dy / HOME_SWIPE_DIST).clamp(0.0, 1.0) as f32;
+                                            let p = (-dy / HOME_SWIPE_DIST).max(0.0) as f32;
                                             let inst_v = (-step_dy / HOME_SWIPE_DIST / dt) as f32;
                                             gestures.velocity_p =
                                                 gestures.velocity_p * 0.55 + inst_v * 0.45;

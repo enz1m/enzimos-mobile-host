@@ -60,7 +60,7 @@ impl AppState {
         let content_h = self.content_h();
         let status_h = effective_status_bar_h() as f64;
         let a = &self.anims;
-        let home_swipe_p = a.home_swipe.value.clamp(0.0, 1.0) as f64;
+        let home_swipe_p = a.home_swipe.value.max(0.0) as f64;
         let app_open_p = a.app_open.value.clamp(0.0, 1.0) as f64;
         let shade_p = a.shade.value.clamp(0.0, 1.0) as f64;
         if let Some(((fx, fy, fs), (ox, oy, ow, oh))) =
@@ -92,18 +92,19 @@ impl AppState {
         } else {
             0.90 + 0.10 * app_open_p
         };
-        // Stop shrinking at carousel size. Further travel moves the card, never past the top.
+        // Keep the touched point fixed as the window shrinks. Resist travel past card size.
         let swipe_scale = 1.0 - (1.0 - SWITCHER_CARD_SCALE) * (home_swipe_p / 0.85).min(1.0);
         let shade_depth_scale = 1.0 - 0.045 * shade_p;
         let app_scale = launch_scale * swipe_scale * shade_depth_scale;
-        let dx_follow = a.home_swipe_dx as f64;
-        let x = (1.0 - app_scale) * sw * 0.5 + dx_follow;
-        // released (springing home / back to full screen, no finger): the same path, so nothing jumps
-        let y = if home_swipe_p > 0.0 {
-            status_h + (content_h * (1.0 - app_scale) - home_swipe_p * HOME_SWIPE_DIST).max(0.0)
-        } else {
-            status_h + (1.0 - app_scale) * content_h * 0.38
-        };
+        if home_swipe_p > 0.0 {
+            let (gx, gy) = a.home_grab;
+            let travel = home_swipe_p.min(0.85) + (home_swipe_p - 0.85).max(0.0) * 0.35;
+            let x = gx * (1.0 - app_scale) + a.home_swipe_dx as f64 * travel / home_swipe_p;
+            let y = status_h + (gy - status_h) * (1.0 - app_scale) - travel * HOME_SWIPE_DIST;
+            return (x, y, app_scale);
+        }
+        let x = (1.0 - app_scale) * sw * 0.5 + a.home_swipe_dx as f64;
+        let y = status_h + (1.0 - app_scale) * content_h * 0.38;
         (x, y, app_scale)
     }
 

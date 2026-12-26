@@ -5,7 +5,7 @@ use super::*;
 impl SurfaceManager {
     /// Render the switcher: scrim overlay (with compositor backdrop blur), then cards from
     /// oldest (left, bottom of deck) to newest (top), each with its cropped label row.
-    pub(super) fn push_switcher(state: &AppState, sw_p: f64, armed_p: f64, out: &mut Vec<SurfaceToRender>) {
+    pub(super) fn push_switcher(state: &AppState, sw_p: f64, armed_p: f64, pull: f64, out: &mut Vec<SurfaceToRender>) {
         let (screen_w, _) = (state.screen_size.0 as f64, state.screen_size.1 as f64);
         let content_h = state.content_h();
         let status_h = effective_status_bar_h() as f64;
@@ -27,13 +27,14 @@ impl SurfaceManager {
                     w,
                     (0.0, 0.0),
                     1.0,
-                    vis.powf(0.6) as f32,
+                    vis.powf(0.6).max(if pull > 0.0 { 0.01 } else { 0.0 }) as f32,
                     0.0,
-                    vis as f32 * crate::hardware_bridge::glass_blur(),
+                    vis.max(pull) as f32 * crate::hardware_bridge::glass_blur(),
                     out,
                 );
             }
         }
+        if sw_p <= 0.004 && armed_p <= 0.004 { return; }
         let labels = state
             .space
             .elements()

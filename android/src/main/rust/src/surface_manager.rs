@@ -359,8 +359,20 @@ impl SurfaceManager {
         // 3a. App switcher: blurred scrim + iOS-style card deck (also neighbour cards while armed)
         let sw_p = state.anims.switcher.value.clamp(0.0, 1.2) as f64;
         let armed_p = state.anims.switcher_armed.value.clamp(0.0, 1.0) as f64;
-        if sw_p > 0.004 || armed_p > 0.004 {
-            Self::push_switcher(state, sw_p, armed_p, &mut surfaces);
+        let pull = if crate::hardware_bridge::reduce_motion() {
+            0.0
+        } else {
+            (home_swipe_p * crate::compositor::HOME_SWIPE_DIST / 180.0).min(1.0)
+        };
+        let pull = if state.anims.home_swipe_committing {
+            if state.anims.close_icon_from.is_some() {
+                pull * (1.0 - state.anims.close_icon.value.clamp(0.0, 1.0) as f64)
+            } else {
+                pull * (1.0 - home_swipe_p)
+            }
+        } else { pull };
+        if sw_p > 0.004 || armed_p > 0.004 || pull > 0.004 {
+            Self::push_switcher(state, sw_p, armed_p, pull, &mut surfaces);
         }
 
         // 3b. Relaunch splash: hibernated app's last frame until the relaunched app maps
