@@ -143,10 +143,11 @@ public final class VdHelper {
      * closes; its frames go to the compositor's surface `slot` (VdBridge: several apps at once).
      * stdin: "d x y" / "m x y" / "u x y" (touch, display px), "pd|pm|pu <pointer> x y" (more fingers:
      * a pinch; "d" / "m" / "u" are pointer 0), "k <keycode>",
-     * "f" (focus back to the main display), "q".
+     * "v 0|1" (hide or show the display), "f" (focus back to the main display), "q".
      * stdout: "ready <displayId>" once the app was launched.
      */
     static void serve(String component, int w, int h, int dpi, int slot) throws Exception {
+        CameraRecovery.beforeShow(component.split("/")[0]);
         android.view.Surface surface = fetchSurface(w, h, slot);
         VirtualDisplay vd = createDisplay("enzimos-android-" + slot, w, h, dpi, surface);
         int id = vd.getDisplay().getDisplayId();
@@ -227,6 +228,12 @@ public final class VdHelper {
                         vd.resize(Integer.parseInt(a[1]), Integer.parseInt(a[2]), dpi);
                         break;
                     }
+                    case "v":
+                        // Turning the display off lets Android stop its activities without
+                        // removing the task or the SurfaceTexture's last frame.
+                        if ("1".equals(a[1])) CameraRecovery.beforeShow(component.split("/")[0]);
+                        vd.setSurface("1".equals(a[1]) ? surface : null);
+                        break;
                     case "f": {
                         // our frame left the screen: give Android's focus back to the main display
                         Object atm = Class.forName("android.app.ActivityTaskManager").getMethod("getService").invoke(null);

@@ -277,6 +277,7 @@ fn android_main(app: AndroidApp) {
             .then(|| DESKTOP_FRAME.saturating_sub(frame_started.elapsed()).as_millis().max(1) as u64);
         // the app's edges changed since they were last sampled for the bars' colour
         let edge_due = renderer.as_ref().filter(|_| has_window && desktop_on.is_none()).and_then(|r| r.edge_sample_due());
+        let android_held = compositor.android_session().is_some_and(|s| s.holding());
         let poll_ms = if asleep {
             // Screen, call, monitor and Wayland events wake the looper directly.
             30_000
@@ -286,7 +287,7 @@ fn android_main(app: AndroidApp) {
             ms
         } else if busy {
             0
-        } else if settling {
+        } else if settling || android_held {
             30
         } else if let Some(due) = edge_due {
             due.as_millis().max(1) as u64
@@ -412,11 +413,29 @@ fn android_main(app: AndroidApp) {
         compositor.process_events();
         let _ = fd_ack.try_send(());
 
+        // Suspend hidden Android activities even when the phone skips all rendering.
+        // On the desktop, the Android app has its own window on the monitor.
+        let panel_asleep = hardware_bridge::render_paused() && desktop_on.is_none();
+        // (the lock screen covers it before Home's slide away has hidden it)
+        let android_on = compositor.android_visible() && desktop_on.is_none() && !panel_asleep && !hardware_bridge::statusbar::locked();
+        if let Some(s) = compositor.android_session() {
+            s.set_visible(android_on || desktop_on.is_some());
+        }
+        if android_on != android_focus_off {
+            android_focus_off = android_on;
+            hardware_bridge::set_window_focusable(!android_on);
+            if !android_on {
+                if let Some(s) = compositor.android_session() {
+                    s.send("f");
+                }
+            }
+        }
+
         // While display is asleep, skip animations, GPU rendering, and wl_surface.frame
         // callbacks so Wayland clients (enzimos-mobile, Firefox, GTK4) drop to 0% CPU/GPU!
         // Not in desktop mode: the monitor goes on while the panel sleeps (it froze on the last
         // frame once the phone's screen timed out)
-        if hardware_bridge::render_paused() && desktop_on.is_none() {
+        if panel_asleep {
             continue;
         }
 
@@ -469,23 +488,12 @@ fn android_main(app: AndroidApp) {
             }
         }
 
-        // Android app in the shell's frame: attach its surface once it exists, latch new frames
-        // (desktop mode: keys follow the desktop's focus, the Android window gets them through it)
-        let android_on = compositor.android_visible() && desktop_on.is_none();
-        if android_on != android_focus_off {
-            android_focus_off = android_on;
-            hardware_bridge::set_window_focusable(!android_on);
-            if !android_on {
-                // the app keeps running hidden: keys belong to the shell again
-                if let Some(s) = compositor.android_session() {
-                    s.send("f");
-                }
-            }
-        }
+        // Attach the Android app displays to GL and latch their newest frames.
         if let Some(ref mut r) = renderer {
             // every running Android app's surface (the shell's, and desktop mode's others)
             let fresh = hardware_bridge::VD_FRAME.swap(0, std::sync::atomic::Ordering::AcqRel);
             let shown = compositor.android_session().map(|s| s.slot);
+            let held = compositor.android_session().filter(|s| s.holding()).map(|s| s.slot);
             for (slot, size) in compositor.android_slots() {
                 let bit = 1u32 << slot;
                 let attached = compositor.android_attached_gen(slot).unwrap_or(0);
@@ -495,7 +503,9 @@ fn android_main(app: AndroidApp) {
                         compositor.set_android_attached_gen(slot, gen);
                     }
                 }
-                if fresh & bit != 0 && r.android_update(slot) {
+                if fresh & bit != 0 && held == Some(slot) {
+                    hardware_bridge::VD_FRAME.fetch_or(bit, std::sync::atomic::Ordering::AcqRel);
+                } else if fresh & bit != 0 && r.android_update(slot) {
                     android_dirty |= bit;
                     if shown == Some(slot) && compositor.android_visible() {
                         compositor.request_redraw();

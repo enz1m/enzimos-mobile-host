@@ -138,6 +138,8 @@ pub fn link_gesture_ok(component: &str, uri: &str) -> bool {
     }) && uri_ok(uri)
 }
 
+const SHOW_HOLD: std::time::Duration = std::time::Duration::from_millis(250);
+
 pub struct Session {
     /// The app's virtual display (-1 until the helper reports it)
     display: std::sync::Arc<std::sync::atomic::AtomicI32>,
@@ -146,6 +148,10 @@ pub struct Session {
     pub slot: u32,
     child: Option<Child>,
     stdin: Option<std::fs::File>,
+    visible: bool,
+    /// Back on screen: its last picture stays until then (the display starts out black and the
+    /// app needs a moment to draw)
+    hold_until: Option<std::time::Instant>,
     /// Virtual display size in pixels
     pub size_px: (i32, i32),
     /// SurfaceTexture generation attached to GL (0 = not yet)
@@ -197,7 +203,7 @@ impl Session {
         }
         let stdin = child.stdin.take();
         log::info!("android: started {component} at {w_px}x{h_px} (surface {slot})");
-        Some(Session { display, component: component.to_owned(), slot, child: Some(child), stdin, size_px: (w_px, h_px), attached_gen: 0 })
+        Some(Session { display, component: component.to_owned(), slot, child: Some(child), stdin, visible: true, hold_until: None, size_px: (w_px, h_px), attached_gen: 0 })
     }
 
     /// The renderer's snapshot id of its texture
@@ -224,6 +230,19 @@ impl Session {
         self.send(&format!("r {w} {h}"));
         self.size_px = (w, h);
         log::info!("android: display resized to {w}x{h}");
+    }
+
+    pub fn set_visible(&mut self, visible: bool) {
+        if self.visible != visible {
+            self.send(if visible { "v 1" } else { "v 0" });
+            self.visible = visible;
+            self.hold_until = visible.then(|| std::time::Instant::now() + SHOW_HOLD);
+        }
+    }
+
+    /// New frames wait: the last picture before it was hidden is still the better one
+    pub fn holding(&self) -> bool {
+        self.hold_until.is_some_and(|t| std::time::Instant::now() < t)
     }
 
     pub fn send(&mut self, line: &str) {
