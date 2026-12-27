@@ -35,6 +35,9 @@ enum Pending {
     Share(serde_json::Value),
 }
 /// Waiting for its app's display: (what, package, when)
+/// Prefix of an Android app's id in the switcher and in the shell (`android:<component>`)
+pub const CARD_PREFIX: &str = "android:";
+
 static PENDING: std::sync::Mutex<Option<(Pending, String, std::time::Instant)>> = std::sync::Mutex::new(None);
 
 /// Send a notification's content intent or a link onto display `display`

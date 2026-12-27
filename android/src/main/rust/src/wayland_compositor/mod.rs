@@ -227,7 +227,7 @@ impl WaylandCompositor {
                     }
                 }
                 WmCommand::Close(id) if crate::compositor::is_ghost_id(id) => {
-                    self.state.remove_ghost(id);
+                    self.close_ghost(id);
                 }
                 WmCommand::Close(id) => {
                     if let Some(w) = self

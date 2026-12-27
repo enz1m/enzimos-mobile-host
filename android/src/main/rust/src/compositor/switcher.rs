@@ -108,8 +108,41 @@ impl AppState {
         (x, y, app_scale)
     }
 
+    /// The open Android app has a switcher card for as long as it runs. (On a desktop session it
+    /// is a desktop window instead.)
+    fn sync_android_card(&mut self) {
+        let want = self
+            .android
+            .as_ref()
+            .filter(|_| !self.desktop_active && !self.android_stop_pending)
+            .map(|s| format!("{}{}", crate::android_apps::CARD_PREFIX, s.component));
+        let have = self.ghosts.iter().find(|g| g.is_android()).map(|g| (g.id, g.key.clone()));
+        if have.as_ref().map(|(_, key)| key) != want.as_ref() {
+            if let Some((id, _)) = have {
+                self.remove_ghost(id);
+            }
+            if let Some(key) = want {
+                let id = self.next_ghost_id;
+                self.next_ghost_id += 1;
+                self.ghosts.push(Ghost { id, app_id: key.clone(), title: String::new(), key, size: (0.0, 0.0) });
+                self.app_mru.insert(0, id);
+            }
+        }
+        let size = (self.android_rect.2, self.android_rect.3);
+        let front = self.android_visible() && !self.android_hide_pending;
+        if let Some(g) = self.ghosts.iter_mut().find(|g| g.is_android()) {
+            g.size = size;
+            let id = g.id;
+            if front && self.app_mru.first() != Some(&id) {
+                self.app_mru.retain(|m| *m != id);
+                self.app_mru.insert(0, id);
+            }
+        }
+    }
+
     /// Keep `app_mru` in sync with mapped app windows and the focused app.
     pub fn sync_mru(&mut self) {
+        self.sync_android_card();
         let live: Vec<u32> = self
             .space
             .elements()
@@ -191,7 +224,9 @@ impl AppState {
         if let Some(pos) = self.ghosts.iter().position(|g| g.id == id) {
             let g = self.ghosts.remove(pos);
             // Dismissed or superseded by a relaunch: its saved last screen goes too
-            crate::snapshot_store::delete(&g.key);
+            if !g.is_android() {
+                crate::snapshot_store::delete(&g.key);
+            }
             self.dropped_snapshots.push(id);
         }
         self.app_mru.retain(|m| *m != id);

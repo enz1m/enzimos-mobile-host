@@ -57,7 +57,15 @@ impl SurfaceManager {
                 continue;
             }
             let (sx, sy, ss) = state.switcher_slot(i, n, scroll);
-            let full = (0.0, status_h, 1.0);
+            // An Android app is only the inside of the shell's frame: it keeps that place on a card
+            // of the usual size, and grows back into it
+            let inset = ghost
+                .as_ref()
+                .filter(|g| g.is_android())
+                .map(|_| (state.android_rect.0, state.android_rect.1 - status_h));
+            let (ix, iy) = inset.unwrap_or_default();
+            let (sx, sy) = (sx + ix * ss, sy + iy * ss);
+            let full = (ix, status_h + iy, 1.0);
             let (x, sc);
             let (mut y, mut alpha) = (sy, 1.0_f64);
             let p = sw_p.clamp(0.0, 1.0);
@@ -92,6 +100,8 @@ impl SurfaceManager {
                 }
             }
             let radius = (12.0 + 16.0 * ((1.0 - sc) / (1.0 - ss)).clamp(0.0, 1.0)) as f32;
+            // The whole card's corner (the app's own, without the frame around it)
+            let (card_x, card_y) = (x - ix * sc, y - iy * sc);
             if let Some(ref w) = win {
                 let fit = Self::app_fit_scale_for(state, w, screen_w, content_h);
                 Self::push_window_with_transform(
@@ -105,7 +115,12 @@ impl SurfaceManager {
                     out,
                 );
             } else if let Some(ref g) = ghost {
-                Self::push_snapshot(state, g, (x, y), sc, alpha as f32, radius, out);
+                if inset.is_some() {
+                    let back = if a.switcher_closing_to == Some(*id) { alpha * p } else { alpha };
+                    let rect = (card_x, card_y, screen_w * sc, content_h * sc);
+                    Self::push_card_back(state, rect, back as f32, radius, out);
+                }
+                Self::push_snapshot(state, g, (x, y), sc, alpha as f32, if inset.is_some() { radius * 0.5 } else { radius }, out);
             }
             // Label row (icon + app name) above the card, cropped from the shell's atlas
             if let Some(ref lw) = labels {
@@ -117,8 +132,8 @@ impl SurfaceManager {
                             alpha * p.max(armed_p)
                         };
                         let row_h = SWITCHER_LABEL_ROW_H as f64;
-                        let lx = x;
-                        let ly = y - row_h - 4.0;
+                        let lx = card_x;
+                        let ly = card_y - row_h - 4.0;
                         if let Some(lsurf) = lw.wl_surface() {
                             out.push(SurfaceToRender {
                                 surface: lsurf.into_owned(),
@@ -138,6 +153,31 @@ impl SurfaceManager {
                 }
             }
         }
+    }
+
+    /// The black card behind an Android app's picture
+    fn push_card_back(state: &AppState, rect: (f64, f64, f64, f64), alpha: f32, radius: f32, out: &mut Vec<SurfaceToRender>) {
+        let Some(carrier) = state
+            .space
+            .elements()
+            .find(|w| window_shell_role(w) == ShellRole::Home)
+            .and_then(|w| w.wl_surface().map(|s| s.into_owned()))
+        else {
+            return;
+        };
+        out.push(SurfaceToRender {
+            surface: carrier,
+            position: (rect.0, rect.1),
+            render_scale: 1.0,
+            alpha,
+            corner_radius: radius,
+            backdrop_blur: 0.0,
+            crop: None,
+            snapshot: None,
+            edge_extend: None,
+            clip: Some((rect, radius)),
+            fill: Some([0.0, 0.0, 0.0]),
+        });
     }
 
     /// Draw a hibernated app's stored snapshot at (x, y) with switcher scale `sc`
@@ -173,7 +213,7 @@ impl SurfaceManager {
             corner_radius: radius,
             backdrop_blur: 0.0,
             crop: None,
-            snapshot: Some((g.id, g.size)),
+            snapshot: Some((if g.is_android() { state.android.as_ref().map_or(g.id, |s| s.gid()) } else { g.id }, g.size)),
             edge_extend: None,
             clip: None,
             fill: None,

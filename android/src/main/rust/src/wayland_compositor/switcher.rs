@@ -27,7 +27,7 @@ impl WaylandCompositor {
             a.card_dismiss = None;
             log::info!("Switcher: closing app {}", id);
             if crate::compositor::is_ghost_id(id) {
-                self.state.remove_ghost(id);
+                self.close_ghost(id);
             } else {
                 self.state
                     .closing_apps
@@ -56,7 +56,10 @@ impl WaylandCompositor {
                 a.switcher.value = 0.0;
                 a.switcher.velocity = 0.0;
                 a.app_open = crate::compositor::Spring::new(1.0);
-                if let Some(g) = self.state.find_ghost(id).cloned() {
+                if self.state.find_ghost(id).is_some_and(|g| g.is_android()) {
+                    // (the shell was told in `switcher_close_to`: its frame is there by now)
+                    self.state.active_app = None;
+                } else if let Some(g) = self.state.find_ghost(id).cloned() {
                     log::info!("Switcher: relaunching hibernated {} ({})", g.key, id);
                     self.state.splash = Some((id, std::time::Instant::now()));
                     self.state.active_app = None;
@@ -156,7 +159,20 @@ impl WaylandCompositor {
         a.switcher_closing_to = Some(id);
         a.switcher_from = None;
         a.card_dismiss = None;
+        // An Android app still runs: the shell puts its frame up while the card grows over it
+        if let Some(g) = self.state.find_ghost(id).filter(|g| g.is_android()) {
+            hardware_bridge::send_gesture(&format!("relaunch:{}", g.key));
+        }
         thaw_hint(id);
+    }
+
+    /// A card without a window is closed: a sleeping app's picture goes, an Android app stops
+    pub(crate) fn close_ghost(&mut self, id: u32) {
+        if self.state.find_ghost(id).is_some_and(|g| g.is_android()) {
+            self.android_stop();
+            hardware_bridge::send_gesture("android_closed");
+        }
+        self.state.remove_ghost(id);
     }
 
     /// `dx` = finger travel since drag start (dp, + = right reveals older apps)

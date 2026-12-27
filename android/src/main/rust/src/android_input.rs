@@ -62,7 +62,8 @@ pub(super) enum ActiveGesture {
     /// Horizontal swipe along the home bar: quick switch to the previous app
     QuickSwitch,
     /// On Home, up from the bottom strip: drag and hold opens the app switcher (a quick flick
-    /// does nothing; the App Library opens from swipes higher up)
+    /// does nothing; the App Library opens from swipes higher up). Out of an Android app's frame
+    /// (part of the shell's Home) the same, and a flick goes Home.
     HomeEdgeSwitcher,
     /// One-shot gesture already fired (e.g. side-edge back or OSK dismiss)
     Consumed,
@@ -452,12 +453,12 @@ pub(super) const BACK_START: f64 = 14.0;
                                                     gestures.velocity_p = v;
                                                     compositor.home_swipe_update(p, dx as f32, v);
                                                     compositor.home_swipe_sample(ev_ns, p, dx as f32, true);
-                                                } else if !home_gestures {
+                                                } else if !home_gestures && (gestures.lock_touch || !compositor.android_visible()) {
                                                     // Inside Settings/Phone/Messages -> bottom swipe up returns Home
                                                     gestures.active = ActiveGesture::Consumed;
                                                     hardware_bridge::send_gesture("swipe_up_home");
                                                 } else {
-                                                    // On bare Home: drag up and hold -> app switcher
+                                                    // On bare Home or an Android app: drag up and hold -> app switcher
                                                     gestures.active = ActiveGesture::HomeEdgeSwitcher;
                                                     gestures.pause_since = None;
                                                 }
@@ -714,6 +715,12 @@ pub(super) const BACK_START: f64 = 14.0;
                             ActiveGesture::HomeEdgeSwitcher => {
                                 if compositor.is_switcher_armed() {
                                     compositor.switcher_open(false);
+                                } else if compositor.android_visible()
+                                    && start.is_some_and(|(_, _, sy)| sy - y > TOUCH_SLOP)
+                                    && gestures.vel_xy.1 < 60.0
+                                {
+                                    // (not when the finger came back down)
+                                    hardware_bridge::send_gesture("swipe_up_home");
                                 }
                             }
                             ActiveGesture::Switcher { card, mode, forwarded, .. } => match mode {

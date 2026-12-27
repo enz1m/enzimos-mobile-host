@@ -256,6 +256,13 @@ pub struct Ghost {
     pub size: (f64, f64),
 }
 
+impl Ghost {
+    /// The card of the open Android app, which still runs (its picture is the live texture)
+    pub fn is_android(&self) -> bool {
+        self.key.starts_with(crate::android_apps::CARD_PREFIX)
+    }
+}
+
 pub const GHOST_ID_BASE: u32 = 0x4000_0000;
 
 /// A home swipe's finger travel (dp) for progress 0 → 1 (lib.rs reads the finger with it)

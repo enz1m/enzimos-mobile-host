@@ -252,7 +252,7 @@ fn android_main(app: AndroidApp) {
             && (compositor.needs_redraw()
                 || compositor.is_animating()
                 || (hardware_bridge::iris_active() && desktop_on.is_none())
-                || gesture_tracker.active == ActiveGesture::HomeSwipe
+                || matches!(gesture_tracker.active, ActiveGesture::HomeSwipe | ActiveGesture::HomeEdgeSwitcher)
                 || matches!(gesture_tracker.active, ActiveGesture::Switcher { card: Some(_), mode: 0, .. }));
         if has_window && !asleep {
             if busy {
@@ -407,6 +407,13 @@ fn android_main(app: AndroidApp) {
             if p > 0.08 {
                 compositor.switcher_arm(true);
             }
+        }
+        // …and so does one resting after a pull up from Home's bottom edge
+        if gesture_tracker.active == ActiveGesture::HomeEdgeSwitcher
+            && gesture_tracker.last_time.elapsed() >= Duration::from_millis(140)
+            && gesture_tracker.pointer.is_some_and(|(_, _, sy)| sy - gesture_tracker.last_y >= 24.0)
+        {
+            compositor.switcher_arm(true);
         }
 
         // Process Wayland protocol events (accept clients, dispatch requests)
