@@ -546,6 +546,12 @@ impl WaylandCompositor {
             if self.state.active_app != self.state.osk_last_app {
                 self.state.osk_last_app = self.state.active_app;
                 self.state.osk_app_changed_at = std::time::Instant::now();
+                // The app in front has the keyboard focus from the start, not from its first touch:
+                // apps refresh on it (new photos, changed files). The guard below keeps the
+                // on-screen keyboard down for a field that wakes up with it.
+                if self.state.anims.drawer.target <= 0.5 && self.state.anims.shade.target <= 0.5 {
+                    self.ensure_key_focus();
+                }
             }
             let guard = self.osk_transition_guard();
             // a pinch (two fingers) is no tap on a field: an app that (re)focuses its text input on

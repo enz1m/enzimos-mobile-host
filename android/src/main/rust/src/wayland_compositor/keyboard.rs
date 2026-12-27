@@ -58,7 +58,7 @@ impl WaylandCompositor {
     /// Keyboard focus follows what is on top: the nested desktop (desktop mode), App Library /
     /// Control Center panels (their search fields), else the active Linux app, else the Home
     /// window (Settings etc.)
-    fn ensure_key_focus(&mut self) {
+    pub(crate) fn ensure_key_focus(&mut self) {
         use smithay::utils::SERIAL_COUNTER;
         use smithay::wayland::seat::WaylandFocus;
         let keyboard = self.state.keyboard.clone();
