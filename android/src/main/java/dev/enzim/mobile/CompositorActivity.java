@@ -724,26 +724,14 @@ public class CompositorActivity extends NativeActivity {
             dir.mkdirs();
             dir.setReadable(true, false);
             dir.setExecutable(true, false);
+            java.util.Map<String, Integer> entries = EnzApps.launcherEntries(pm, i);
             for (android.content.pm.ResolveInfo ri : pm.queryIntentActivities(i, 0)) {
                 String pkg = ri.activityInfo.packageName;
                 // (the stock apps the shell stands in for: the Phone app stays enabled for Telecom)
                 if (pkg.equals(act.getPackageName()) || EnzApps.moduleDisabled(pkg)) continue;
                 String comp = pkg + "/" + ri.activityInfo.name;
                 java.io.File icon = new java.io.File(dir, pkg + ".png");
-                if (!icon.exists()) {
-                    try {
-                        android.graphics.drawable.Drawable d = ri.loadIcon(pm);
-                        int sz = 144;
-                        android.graphics.Bitmap b = android.graphics.Bitmap.createBitmap(sz, sz, android.graphics.Bitmap.Config.ARGB_8888);
-                        android.graphics.Canvas c = new android.graphics.Canvas(b);
-                        d.setBounds(0, 0, sz, sz);
-                        d.draw(c);
-                        try (java.io.FileOutputStream fo = new java.io.FileOutputStream(icon)) {
-                            b.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, fo);
-                        }
-                        icon.setReadable(true, false);
-                    } catch (Exception ignored) {}
-                }
+                if (!icon.exists() || entries.get(pkg) > 1) EnzApps.exportIcon(pm, ri, icon);
                 org.json.JSONObject o = new org.json.JSONObject();
                 o.put("label", String.valueOf(ri.loadLabel(pm)));
                 o.put("component", comp);

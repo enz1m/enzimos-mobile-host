@@ -70,14 +70,44 @@ final class EnzApps {
         return false;
     }
 
+    /** Disabled apps' activities only resolve with these */
+    private static final int WITH_DISABLED =
+            PackageManager.MATCH_DISABLED_COMPONENTS | PackageManager.MATCH_DISABLED_UNTIL_USED_COMPONENTS;
+
+    /** Launcher entries per package, the switched-off ones too: an app with several can change its icon */
+    static Map<String, Integer> launcherEntries(PackageManager pm, Intent launcher) {
+        Map<String, Integer> n = new HashMap<>();
+        for (ResolveInfo ri : pm.queryIntentActivities(launcher, WITH_DISABLED)) n.merge(ri.activityInfo.packageName, 1, Integer::sum);
+        return n;
+    }
+
+    static void exportIcon(PackageManager pm, ResolveInfo ri, File icon) {
+        try {
+            android.graphics.drawable.Drawable d = ri.loadIcon(pm);
+            int sz = 144;
+            android.graphics.Bitmap b = android.graphics.Bitmap.createBitmap(sz, sz, android.graphics.Bitmap.Config.ARGB_8888);
+            d.setBounds(0, 0, sz, sz);
+            d.draw(new android.graphics.Canvas(b));
+            try (java.io.FileOutputStream fo = new java.io.FileOutputStream(icon)) {
+                b.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, fo);
+            }
+            icon.setReadable(true, false);
+        } catch (Exception ignored) {}
+    }
+
     private static JSONObject list(Context c) throws Exception {
         PackageManager pm = c.getPackageManager();
         Intent launcher = new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER);
-        // disabled apps' activities only resolve with MATCH_DISABLED_COMPONENTS
-        int flags = PackageManager.MATCH_DISABLED_COMPONENTS | PackageManager.MATCH_DISABLED_UNTIL_USED_COMPONENTS;
         Map<String, ResolveInfo> byPkg = new HashMap<>();
-        for (ResolveInfo ri : pm.queryIntentActivities(launcher, flags)) {
+        // (the icon it shows now first: an app may ship others switched off, a disguise say)
+        for (ResolveInfo ri : pm.queryIntentActivities(launcher, 0)) {
             byPkg.putIfAbsent(ri.activityInfo.packageName, ri);
+        }
+        Map<String, Integer> entries = launcherEntries(pm, launcher);
+        for (ResolveInfo ri : pm.queryIntentActivities(launcher, WITH_DISABLED)) {
+            String pkg = ri.activityInfo.packageName;
+            ResolveInfo have = byPkg.get(pkg);
+            if (have == null || (!have.activityInfo.applicationInfo.enabled && !have.activityInfo.enabled && ri.activityInfo.enabled)) byPkg.put(pkg, ri);
         }
         File dir = new File(EnzShared.dir(c), "android-icons");
         dir.mkdirs();
@@ -103,20 +133,7 @@ final class EnzApps {
                 o.put("version", "");
             }
             File icon = new File(dir, pkg + ".png");
-            if (!icon.exists()) {
-                try {
-                    android.graphics.drawable.Drawable d = ri.loadIcon(pm);
-                    int sz = 144;
-                    android.graphics.Bitmap b = android.graphics.Bitmap.createBitmap(sz, sz, android.graphics.Bitmap.Config.ARGB_8888);
-                    android.graphics.Canvas cv = new android.graphics.Canvas(b);
-                    d.setBounds(0, 0, sz, sz);
-                    d.draw(cv);
-                    try (java.io.FileOutputStream fo = new java.io.FileOutputStream(icon)) {
-                        b.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, fo);
-                    }
-                    icon.setReadable(true, false);
-                } catch (Exception ignored) {}
-            }
+            if (!icon.exists() || entries.get(pkg) > 1) exportIcon(pm, ri, icon);
             o.put("icon", "/androidcache/android-icons/" + pkg + ".png");
             arr.put(o);
         }
