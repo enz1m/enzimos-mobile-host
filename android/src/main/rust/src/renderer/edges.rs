@@ -4,6 +4,8 @@ use super::*;
 
 /// The app's edge rows are sampled at most this often
 pub(super) const EDGE_PROBE_EVERY: std::time::Duration = std::time::Duration::from_millis(150);
+/// An opening app whose edges never hold still (a video) gets its flat bars after this many samples
+pub(super) const EARLY_SAMPLES: u8 = 4;
 
 impl CompositorRenderer {
     /// How long until a frame is due only to sample the app's edges again (None: they're known)
@@ -81,6 +83,7 @@ impl CompositorRenderer {
             state: [EdgeState::new(), EdgeState::new()],
             tint: (false, false),
             sampled: false,
+            early: 0,
             shown: 0.0,
         });
         self.edge_current = Some(key);

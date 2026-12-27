@@ -618,6 +618,14 @@ impl CompositorRenderer {
                 let fresh = !e.sampled;
                 let (tc, tu) = analyze_row(&top);
                 let (bc, bu) = analyze_row(&bottom);
+                if fresh {
+                    let steady = e.state[0].steady(tc) & e.state[1].steady(bc);
+                    e.early += 1;
+                    if !steady && e.early < edges::EARLY_SAMPLES {
+                        self.edge_unsampled = true;
+                        return Ok(());
+                    }
+                }
                 e.state[0].sample(tc, tu, fresh);
                 e.state[1].sample(bc, bu, fresh);
                 // (the ink follows the bars' steady colours, not the raw rows)

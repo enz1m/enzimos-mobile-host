@@ -84,9 +84,15 @@ impl EdgeState {
         Self { stretch: true, pending: None, color: BUSY_EDGE, target: BUSY_EDGE }
     }
 
+    /// Whether an opening app's edge kept its colour since the last sample (its first frames may
+    /// still show another theme): only then does a flat bar take over from the stretched row
+    pub(super) fn steady(&mut self, color: [f32; 4]) -> bool {
+        self.pending.replace(color).is_some_and(|p| (0..3).all(|k| (p[k] - color[k]).abs() <= 0.04))
+    }
+
     pub(super) fn sample(&mut self, color: [f32; 4], uniform: bool, fresh: bool) {
         if fresh {
-            // first sample for this app: its edge colour when solid, else the busy-content bar
+            // the first settled sample for this app: its edge colour when solid, else the busy-content bar
             self.stretch = false;
             self.color = if uniform { color } else { BUSY_EDGE };
             self.target = self.color;
@@ -130,6 +136,8 @@ pub(super) struct AppEdge {
     pub(super) state: [EdgeState; 2],
     pub(super) tint: (bool, bool),
     pub(super) sampled: bool,
+    /// Samples taken while it opens, before its edges held still
+    pub(super) early: u8,
     /// 0 → 1: the very first time an app is seen its bars fade in after the first sample
     pub(super) shown: f32,
 }
