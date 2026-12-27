@@ -169,6 +169,9 @@ impl WaylandCompositor {
             self.state.anims.drawer.velocity = 0.0;
         }
         self.state.anims.drawer.target = if keep_open { 1.0 } else { 0.0 };
+        if !keep_open && self.state.anims.drawer.value <= 0.002 {
+            hardware_bridge::send_gesture("drawer_hidden");
+        }
         hardware_bridge::send_gesture(if keep_open {
             "drawer_opened"
         } else {

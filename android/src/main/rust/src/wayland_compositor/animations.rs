@@ -39,7 +39,11 @@ impl WaylandCompositor {
         }
         if !self.state.anims.drawer_dragging {
             let drawer = &mut self.state.anims.drawer;
+            let visible = drawer.value > 0.002;
             drawer.step(dt, 300.0, 29.5);
+            if visible && drawer.target == 0.0 && drawer.value <= 0.002 {
+                hardware_bridge::send_gesture("drawer_hidden");
+            }
             if drawer.value == drawer.target && drawer.velocity == 0.0 {
                 self.state.anims.drawer_slide_close = false;
             }
