@@ -38,7 +38,11 @@ impl WaylandCompositor {
             }
         }
         if !self.state.anims.drawer_dragging {
-            self.state.anims.drawer.step(dt, 300.0, 29.5);
+            let drawer = &mut self.state.anims.drawer;
+            drawer.step(dt, 300.0, 29.5);
+            if drawer.value == drawer.target && drawer.velocity == 0.0 {
+                self.state.anims.drawer_slide_close = false;
+            }
         }
 
         if self.state.anims.home_swipe_dragging {

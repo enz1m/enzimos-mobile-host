@@ -93,6 +93,8 @@ pub struct ShellAnimations {
     /// App Drawer reveal progress: 0.0 = closed, 1.0 = open
     pub drawer: Spring,
     pub drawer_dragging: bool,
+    /// A closing drag slides the drawer over Home through the release spring.
+    pub drawer_slide_close: bool,
     /// Bottom-edge swipe-up-to-home progress: 0.0 = app full screen, 1.0 = dismissed to home
     pub home_swipe: Spring,
     pub home_swipe_dragging: bool,
@@ -142,6 +144,7 @@ impl Default for ShellAnimations {
             shade_dragging: false,
             drawer: Spring::new(0.0),
             drawer_dragging: false,
+            drawer_slide_close: false,
             home_swipe: Spring::new(0.0),
             home_swipe_dragging: false,
             home_swipe_dx: 0.0,

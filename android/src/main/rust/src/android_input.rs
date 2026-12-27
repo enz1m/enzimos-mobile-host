@@ -97,6 +97,8 @@ pub(super) struct EdgeGestureTracker {
     overlay_touch: bool,
     /// Relayout during a scroll must not turn it into a dismissal.
     shade_can_close: bool,
+    /// The touch began on the App Library grabber, independently of the list.
+    drawer_grabber: bool,
     /// The App Library list was scrolled to the very top when this touch began
     pub(super) drawer_top_at_down: bool,
     /// Android's edge hold-off: a touch that began in a side strip over an app isn't given to the
@@ -127,9 +129,32 @@ impl Default for EdgeGestureTracker {
             lock_touch: false,
             overlay_touch: false,
             shade_can_close: false,
+            drawer_grabber: false,
             drawer_top_at_down: true,
         }
     }
+}
+
+const SHADE_DRAG_DIST: f64 = 340.0;
+
+impl EdgeGestureTracker {
+    fn panel_lift_velocity(&self, y: f64, event_ns: i64) -> f64 {
+        let age_ns = event_ns.saturating_sub(self.last_event_ns);
+        if age_ns > 60_000_000 {
+            return 0.0; // the finger rested before lifting
+        }
+        let dy = y - self.last_y;
+        if dy.abs() > 0.5 && age_ns > 0 {
+            self.vel_xy.1 * 0.5 + dy / (age_ns as f64 / 1e9).max(0.002) * 0.5
+        } else {
+            self.vel_xy.1
+        }
+    }
+}
+
+fn drawer_follow(dy: f64, closing: bool, travel: f64) -> f32 {
+    let fraction = if closing { 1.0 - dy / travel } else { -dy / SHADE_DRAG_DIST };
+    fraction.clamp(0.0, 1.0) as f32
 }
 
 pub(super) fn handle_input_events(
@@ -147,8 +172,8 @@ pub(super) fn handle_input_events(
     const TOUCH_SLOP: f64 = 8.0;
     /// Pull needed before a downward drag closes the App Library (normal scrolls stay scrolls)
     const DRAWER_PULL_SLOP: f64 = 40.0;
-    /// (the flick speed's scale; the pull itself follows the finger: `shade_dist`)
-    const SHADE_DRAG_DIST: f64 = 340.0;
+    // The full-screen drawer slides its own height when dismissed by dragging.
+    let drawer_dist = screen_h.max(200.0);
     // The Control Center's edge follows the finger: a pull of the panel's whole travel opens it
     let shade_dist = {
         let (style, geo) = crate::shell_style::current();
@@ -199,6 +224,10 @@ pub(super) const BACK_START: f64 = 14.0;
                         gestures.overlay_touch = compositor.hud_contains(x, y);
                         gestures.lock_touch = hardware_bridge::statusbar::locked();
                         gestures.shade_can_close = y >= compositor.shade_dismiss_from();
+                        // Match the shell's grabber padding and height.
+                        let grabber_top = f64::from(compositor::effective_status_bar_h()) + 6.0;
+                        gestures.drawer_grabber = (grabber_top..grabber_top + 16.0).contains(&y)
+                            && (14.0..screen_w - 14.0).contains(&x);
                         gestures.drawer_top_at_down = hardware_bridge::drawer_at_top();
                         gestures.edge_held = false;
                         // a touch outside the volume HUD closes it (and goes on to what's under it,
@@ -359,24 +388,25 @@ pub(super) const BACK_START: f64 = 14.0;
                                                 gestures.velocity_p = v;
                                                 compositor.shade_drag_update(p, v);
                                             }
-                                            // 3. Drawer open: a clear pull DOWN that started with the list at its
-                                            // very top -> interactive 1:1 dismiss (otherwise the list scrolls)
+                                            // 3. The grabber always dismisses; the list hands a downward
+                                            // pull over only if it was already at the top on touch-down.
                                             else if drawer_open
-                                                && gestures.drawer_top_at_down
-                                                && hardware_bridge::drawer_at_top()
                                                 && (!compositor.has_osk() || sy < screen_h - 260.0)
-                                                && dy >= DRAWER_PULL_SLOP
                                                 && dy > dx.abs() * 1.4
+                                                && (gestures.drawer_grabber && dy >= TOUCH_SLOP
+                                                    || gestures.drawer_top_at_down
+                                                        && hardware_bridge::drawer_at_top()
+                                                        && dy >= DRAWER_PULL_SLOP)
                                             {
                                                 gestures.active =
                                                     ActiveGesture::DrawerDrag { started_open: true };
                                                 compositor.touch_cancel();
-                                                // track from where the grab began, so the panel doesn't jump
-                                                gestures.pointer = Some((gid, sx, sy + DRAWER_PULL_SLOP - TOUCH_SLOP));
-                                                let p = (1.0 - TOUCH_SLOP / SHADE_DRAG_DIST).clamp(0.0, 1.0) as f32;
-                                                let v = (-step_dy / SHADE_DRAG_DIST / dt) as f32;
-                                                gestures.velocity_p = v;
-                                                compositor.drawer_drag_update(p, v);
+                                                compositor.state.anims.drawer_slide_close = true;
+                                                // Don't jump when taking over a pull from the list.
+                                                let origin = if gestures.drawer_grabber { sy } else { y - TOUCH_SLOP };
+                                                gestures.pointer = Some((gid, sx, origin));
+                                                let p = drawer_follow(y - origin, true, drawer_dist);
+                                                compositor.drawer_drag_update(p, (-step_dy / dt / drawer_dist) as f32);
                                             }
                                             // 3b. Home-bar horizontal swipe inside an app -> quick switch (iOS)
                                             else if !shade_open
@@ -408,7 +438,7 @@ pub(super) const BACK_START: f64 = 14.0;
                                                 } else if drawer_open {
                                                     gestures.active = ActiveGesture::Consumed;
                                                     compositor.drawer_drag_update(0.3, -2.0);
-                                                    compositor.drawer_drag_end(true);
+                                                    compositor.drawer_drag_end(true, Some(-2.2));
                                                 } else if compositor.has_active_app() {
                                                     // In an app the same swipe goes Home even with the keyboard
                                                     // up (iOS / Android); the keyboard just goes away with it
@@ -491,16 +521,9 @@ pub(super) const BACK_START: f64 = 14.0;
                                             }
                                         }
                                         ActiveGesture::DrawerDrag { started_open } => {
-                                            let raw_p = if started_open {
-                                                1.0 - dy / SHADE_DRAG_DIST
-                                            } else {
-                                                -dy / SHADE_DRAG_DIST
-                                            };
-                                            let p = raw_p.clamp(0.0, 1.0) as f32;
-                                            let inst_v = (-step_dy / SHADE_DRAG_DIST / dt) as f32;
-                                            gestures.velocity_p =
-                                                gestures.velocity_p * 0.55 + inst_v * 0.45;
-                                            compositor.drawer_drag_update(p, gestures.velocity_p);
+                                            let p = drawer_follow(dy, started_open, drawer_dist);
+                                            let travel = if started_open { drawer_dist } else { SHADE_DRAG_DIST };
+                                            compositor.drawer_drag_update(p, (-gestures.vel_xy.1 / travel) as f32);
                                         }
                                         ActiveGesture::Switcher { card, mode, scroll_start, forwarded } => {
                                             let mut mode = mode;
@@ -654,7 +677,12 @@ pub(super) const BACK_START: f64 = 14.0;
                                 }
                             }
                             ActiveGesture::ShadeDrag { started_open } => {
-                                compositor.shade_drag_end(started_open);
+                                let v = gestures.panel_lift_velocity(y, motion.event_time());
+                                if let Some((_, _, sy)) = start {
+                                    let p = shade_follow(if started_open { 1.0 + (y - sy) / shade_dist } else { (y - sy) / shade_dist });
+                                    compositor.shade_drag_update(p, (v / shade_dist) as f32);
+                                }
+                                compositor.shade_drag_end(started_open, Some((v / SHADE_DRAG_DIST) as f32));
                                 // a pull from the very top: Android showed its (empty) status bar
                                 // for it, which takes the top edge's touches for ~2 s; it goes now
                                 // (unless it was dropped during the pull)
@@ -663,7 +691,13 @@ pub(super) const BACK_START: f64 = 14.0;
                                 }
                             }
                             ActiveGesture::DrawerDrag { started_open } => {
-                                compositor.drawer_drag_end(started_open);
+                                let v = -gestures.panel_lift_velocity(y, motion.event_time());
+                                if let Some((_, _, sy)) = start {
+                                    let p = drawer_follow(y - sy, started_open, drawer_dist);
+                                    let travel = if started_open { drawer_dist } else { SHADE_DRAG_DIST };
+                                    compositor.drawer_drag_update(p, (v / travel) as f32);
+                                }
+                                compositor.drawer_drag_end(started_open, Some((v / SHADE_DRAG_DIST) as f32));
                             }
                             ActiveGesture::HomeSwipe => {
                                 let v_up = -gestures.vel_xy.1;
@@ -721,17 +755,17 @@ pub(super) const BACK_START: f64 = 14.0;
                                 // Android's edge-swipe monitor can pilfer a top-edge pull mid-drag:
                                 // complete opening the Control Center instead of snapping shut!
                                 compositor.shade_drag_update(0.5, 2.0);
-                                compositor.shade_drag_end(false);
+                                compositor.shade_drag_end(false, Some(2.0));
                             }
                             ActiveGesture::ShadeDrag { started_open: true } => {
-                                compositor.shade_drag_end(true);
+                                compositor.shade_drag_end(true, None);
                             }
                             // (taken away mid-swipe: no Back)
                             ActiveGesture::BackSwipe { .. } => {
                                 compositor.back_swipe_end(false);
                             }
                             ActiveGesture::DrawerDrag { started_open } => {
-                                compositor.drawer_drag_end(started_open);
+                                compositor.drawer_drag_end(started_open, None);
                             }
                             ActiveGesture::HomeSwipe => {
                                 compositor.switcher_arm(false);
@@ -769,7 +803,7 @@ pub(super) const BACK_START: f64 = 14.0;
                                         "shade_tab_controls"
                                     });
                                     compositor.shade_drag_update(0.5, 2.0);
-                                    compositor.shade_drag_end(false);
+                                    compositor.shade_drag_end(false, Some(2.0));
                                 } else {
                                     compositor.touch_cancel();
                                 }

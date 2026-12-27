@@ -237,6 +237,7 @@ impl SurfaceManager {
 
         let shade_p = state.anims.shade.value.clamp(0.0, 1.0) as f64;
         let drawer_p = state.anims.drawer.value.clamp(0.0, 1.0) as f64;
+        let drawer_sliding = state.anims.drawer_slide_close;
         let home_swipe_p = state.anims.home_swipe.value.clamp(0.0, 1.0) as f64;
         let app_open_p = state.anims.app_open.value.clamp(0.0, 1.0) as f64;
         let osk_p = state.anims.osk.value.clamp(0.0, 1.0) as f64;
@@ -266,13 +267,14 @@ impl SurfaceManager {
         let (style, frame) = crate::shell_style::current();
         let framed = style == crate::shell_style::ShellStyle::Frame;
         let reveal = if framed && state.active_app.is_none() {
-            crate::shell_style::frame_reveal(frame, (screen_w, screen_h), drawer_p, shade_p)
+            let drawer_reveal = if drawer_sliding { 0.0 } else { drawer_p };
+            crate::shell_style::frame_reveal(frame, (screen_w, screen_h), drawer_reveal, shade_p)
         } else {
             None
         };
         let panels_under_home = reveal.as_ref().is_some_and(|r| r.panels_under_home);
         if panels_under_home {
-            if drawer_p > 0.002 {
+            if !drawer_sliding && drawer_p > 0.002 {
                 Self::push_style_panel(state, ShellRole::Drawer, None, &mut surfaces);
             }
             if shade_p > 0.002 {
@@ -514,7 +516,18 @@ impl SurfaceManager {
 
         // 4. Shell App Drawer (slides up cleanly from below with real live GPU frosted glass!)
         // (Frame: already behind Home, or over an app a curtain rising from the bottom band)
-        if panels_under_home {
+        if drawer_sliding && drawer_p > 0.002 {
+            let offset = (1.0 - drawer_p) * screen_h.max(200.0);
+            let alpha = if framed { 1.0 } else { drawer_p.powf(0.65) as f32 };
+            let blur = if framed { 0.0 } else { drawer_p as f32 * crate::hardware_bridge::glass_blur() };
+            for w in state.space.elements() {
+                if window_shell_role(w) == ShellRole::Drawer {
+                    Self::push_window_with_transform(
+                        state, w, (0.0, offset), 1.0, alpha, 0.0, blur, &mut surfaces,
+                    );
+                }
+            }
+        } else if panels_under_home {
         } else if framed && drawer_p > 0.002 {
             let clip = crate::shell_style::frame_curtain(frame, (screen_w, screen_h), drawer_p, false);
             Self::push_style_panel(state, ShellRole::Drawer, Some(clip), &mut surfaces);

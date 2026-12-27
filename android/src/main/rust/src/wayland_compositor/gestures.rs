@@ -2,6 +2,21 @@
 
 use super::*;
 
+/// Release speed is in 340 dp/s units, positive toward open. A reversal
+/// takes priority over how far the panel travelled before the finger turned.
+fn panel_stays_open(progress: f32, started_open: bool, velocity: Option<f32>, open_flick: f32) -> bool {
+    let Some(velocity) = velocity else { return started_open };
+    if started_open {
+        if velocity > 0.25 {
+            true
+        } else {
+            progress > 2.0 / 3.0 && velocity >= -1.1
+        }
+    } else {
+        progress >= 0.25 || velocity > open_flick
+    }
+}
+
 impl WaylandCompositor {
     /// One finger sample of a home swipe at its touchscreen event time (CLOCK_MONOTONIC ns);
     /// `start` begins a new swipe
@@ -122,7 +137,7 @@ impl WaylandCompositor {
         back
     }
 
-    pub(crate) fn shade_drag_end(&mut self, started_open: bool) {
+    pub(crate) fn shade_drag_end(&mut self, started_open: bool, velocity: Option<f32>) {
         self.state.anims.shade_dragging = false;
         let p = self.state.anims.shade.value;
         // (judged by how much of the panel shows: the Frame style's curtain eases out)
@@ -131,14 +146,10 @@ impl WaylandCompositor {
         } else {
             p
         };
-        let v = self.state.anims.shade.velocity;
-        let keep_open = if started_open {
-            // Closing gesture: close if pulled past 28% up OR flicked upward
-            !(p <= 0.72 || v < -1.1)
-        } else {
-            // Opening gesture: open if pulled a quarter of the way OR flicked downward
-            p >= 0.25 || v > 1.1
-        };
+        let keep_open = panel_stays_open(p, started_open, velocity, 1.1);
+        if velocity.is_none() {
+            self.state.anims.shade.velocity = 0.0;
+        }
         self.state.anims.shade.target = if keep_open { 1.0 } else { 0.0 };
         if !keep_open && self.state.anims.shade.value <= 0.002 {
             hardware_bridge::send_gesture("shade_hidden");
@@ -150,16 +161,13 @@ impl WaylandCompositor {
         });
     }
 
-    pub(crate) fn drawer_drag_end(&mut self, started_open: bool) {
+    pub(crate) fn drawer_drag_end(&mut self, started_open: bool, velocity: Option<f32>) {
         self.state.anims.drawer_dragging = false;
         let p = self.state.anims.drawer.value;
-        let v = self.state.anims.drawer.velocity;
-        let keep_open = if started_open {
-            // closing needs a real pull or a deliberate flick
-            !(p <= 0.62 || v < -2.2)
-        } else {
-            p >= 0.25 || v > 1.0
-        };
+        let keep_open = panel_stays_open(p, started_open, velocity, 1.0);
+        if velocity.is_none() {
+            self.state.anims.drawer.velocity = 0.0;
+        }
         self.state.anims.drawer.target = if keep_open { 1.0 } else { 0.0 };
         hardware_bridge::send_gesture(if keep_open {
             "drawer_opened"
@@ -377,5 +385,32 @@ impl WaylandCompositor {
     /// Desktop mode ended: no cursor on the panel
     pub(crate) fn mouse_reset(&mut self) {
         self.state.cursor_pos = None;
+    }
+}
+
+
+#[cfg(test)]
+mod panel_tests {
+    use super::panel_stays_open;
+
+    #[test]
+    fn closing_uses_lift_direction_before_distance() {
+        for (progress, velocity, stays_open) in [
+            (0.95, Some(0.0), true),
+            (0.60, Some(0.0), false),
+            (0.95, Some(-2.0), false),
+            (0.60, Some(0.8), true),
+            (0.20, None, true),
+        ] {
+            assert_eq!(panel_stays_open(progress, true, velocity, 1.0), stays_open);
+        }
+    }
+
+    #[test]
+    fn opening_keeps_its_drag_and_flick_thresholds() {
+        assert!(panel_stays_open(0.3, false, Some(0.0), 1.0));
+        assert!(panel_stays_open(0.1, false, Some(1.2), 1.0));
+        assert!(!panel_stays_open(0.1, false, Some(0.0), 1.0));
+        assert!(!panel_stays_open(0.7, false, None, 1.0));
     }
 }
