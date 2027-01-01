@@ -27,3 +27,7 @@ The compositor pins the `enzimos-mobile` branch of our Smithay fork in
 `android/src/main/rust/Cargo.toml`.
 
 Licensed under the [MIT License](LICENSE).
+
+## Community
+
+Questions, ideas or something to show? Join the [enzimOS forum](https://forum.enzim.dev).
